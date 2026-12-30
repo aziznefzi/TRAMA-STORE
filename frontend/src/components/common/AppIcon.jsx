@@ -1,3 +1,5 @@
+import ArrowBackOutlinedIcon from '@mui/icons-material/ArrowBackOutlined'
+import ArrowForwardOutlinedIcon from '@mui/icons-material/ArrowForwardOutlined'
 import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
@@ -26,6 +28,8 @@ import SearchOutlinedIcon from '@mui/icons-material/SearchOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined'
+import StarBorderOutlinedIcon from '@mui/icons-material/StarBorderOutlined'
+import StarOutlinedIcon from '@mui/icons-material/StarOutlined'
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined'
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined'
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
@@ -62,6 +66,10 @@ const ICON_MAP = {
   edit: EditOutlinedIcon,
   upload: UploadFileOutlinedIcon,
   link: LinkOutlinedIcon,
+  star: StarOutlinedIcon,
+  starOutline: StarBorderOutlinedIcon,
+  arrowLeft: ArrowBackOutlinedIcon,
+  arrowRight: ArrowForwardOutlinedIcon,
 }
 
 export default function AppIcon({ name, size = 20, className = '' }) {

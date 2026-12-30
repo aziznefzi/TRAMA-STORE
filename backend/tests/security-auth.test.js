@@ -24,10 +24,11 @@ function createMockDb() {
   const variants = new Map()
   const orders = new Map()
   const coupons = new Map()
+  const reviews = new Map()
   let forceBanLookupFailure = false
 
   const api = {
-    _state: { bans, challenges, sessions, auditLogs, products, productImages, variants, orders, coupons },
+    _state: { bans, challenges, sessions, auditLogs, products, productImages, variants, orders, coupons, reviews },
     _setForceBanLookupFailure(flag) {
       forceBanLookupFailure = flag
     },
@@ -428,6 +429,92 @@ function createMockDb() {
         const updated = { ...rec, ...data, updatedAt: new Date() }
         coupons.set(where.id, updated)
         return updated
+      },
+    },
+    review: {
+      async create({ data }) {
+        const now = new Date(Date.now() + seq)
+        const rec = {
+          id: `rev_${seq++}`,
+          customerLocation: '',
+          productName: '',
+          isFeatured: false,
+          featuredOrder: null,
+          deviceHash: null,
+          networkHash: null,
+          createdAt: now,
+          updatedAt: now,
+          ...data,
+        }
+        reviews.set(rec.id, rec)
+        return rec
+      },
+      async findMany({ where, orderBy, take, select } = {}) {
+        let rows = Array.from(reviews.values())
+        if (where?.isFeatured !== undefined) {
+          rows = rows.filter((r) => r.isFeatured === where.isFeatured)
+        }
+        if (where?.rating !== undefined) {
+          rows = rows.filter((r) => r.rating === where.rating)
+        }
+        if (where?.id?.in) {
+          rows = rows.filter((r) => where.id.in.includes(r.id))
+        }
+        if (Array.isArray(orderBy)) {
+          rows.sort((a, b) => {
+            for (const clause of orderBy) {
+              if (clause.isFeatured) {
+                const diff = Number(b.isFeatured) - Number(a.isFeatured)
+                if (diff !== 0) return clause.isFeatured === 'desc' ? diff : -diff
+              }
+              if (clause.featuredOrder) {
+                const ao = a.featuredOrder ?? Number.MAX_SAFE_INTEGER
+                const bo = b.featuredOrder ?? Number.MAX_SAFE_INTEGER
+                if (ao !== bo) return clause.featuredOrder === 'asc' ? ao - bo : bo - ao
+              }
+              if (clause.createdAt) {
+                const diff = new Date(b.createdAt) - new Date(a.createdAt)
+                if (diff !== 0) return clause.createdAt === 'desc' ? diff : -diff
+              }
+            }
+            return 0
+          })
+        }
+        if (take) rows = rows.slice(0, take)
+        if (select) {
+          return rows.map((r) => {
+            const picked = {}
+            for (const [k, v] of Object.entries(select)) {
+              if (v) picked[k] = r[k]
+            }
+            return picked
+          })
+        }
+        return rows
+      },
+      async findUnique({ where }) {
+        return reviews.get(where.id) ?? null
+      },
+      async update({ where, data }) {
+        const rec = reviews.get(where.id)
+        if (!rec) throw new Error('Review not found')
+        const updated = { ...rec, ...data, updatedAt: new Date() }
+        reviews.set(where.id, updated)
+        return updated
+      },
+      async updateMany({ where, data }) {
+        let count = 0
+        for (const [id, rec] of reviews.entries()) {
+          if (where?.isFeatured !== undefined && rec.isFeatured !== where.isFeatured) continue
+          reviews.set(id, { ...rec, ...data, updatedAt: new Date() })
+          count += 1
+        }
+        return { count }
+      },
+      async delete({ where }) {
+        const rec = reviews.get(where.id)
+        reviews.delete(where.id)
+        return rec
       },
     },
   }
@@ -1302,5 +1389,208 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
     } finally {
       await fs.rm(tmpUploadDir, { recursive: true, force: true }).catch(() => {})
     }
+  })
+
+  test('10. Customer Reviews: Guest Submit, Honeypot Ban, Admin 3-Slot Featured Curation & Deletion', async () => {
+    await bootFreshServer(baseEnv)
+
+    const adminDevice = makeHexDeviceId('8')
+    const adminIp = '198.51.100.180'
+    const botDevice = makeHexDeviceId('7')
+    const botIp = '198.51.100.181'
+
+    // 1. Admin review routes reject unauthenticated access
+    const unauthList = await apiRequest(baseUrl, '/api/v1/reviews', {
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+    })
+    assert.equal(unauthList.status, 401)
+
+    const unauthFeature = await apiRequest(baseUrl, '/api/v1/reviews/featured', {
+      method: 'PUT',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      body: { reviewIds: [] },
+    })
+    assert.equal(unauthFeature.status, 401)
+
+    // 2. Four guests submit genuine reviews from distinct devices
+    const guestSubmissions = [
+      {
+        device: makeHexDeviceId('1'),
+        ip: '198.51.100.182',
+        customerName: 'Amina Haddad',
+        customerLocation: 'Tunis',
+        productName: 'Atelier Wool Coat',
+        rating: 5,
+        comment: 'Remarkable drape and weight. Quiet tailoring that feels built to last years.',
+      },
+      {
+        device: makeHexDeviceId('2'),
+        ip: '198.51.100.183',
+        customerName: 'Karim Ben Salem',
+        customerLocation: 'Paris',
+        productName: 'Structured Blazer',
+        rating: 4,
+        comment: 'Sharp shoulder line and breathable wool blend. Delivery packaging was impeccable.',
+      },
+      {
+        device: makeHexDeviceId('3'),
+        ip: '198.51.100.184',
+        customerName: 'Sonia Trabelsi',
+        customerLocation: 'Lyon',
+        productName: 'Ribbed Knit',
+        rating: 5,
+        comment: 'Soft merino finish without pilling after multiple wears. True to size.',
+      },
+      {
+        device: makeHexDeviceId('4'),
+        ip: '198.51.100.185',
+        customerName: 'Youssef Gharbi',
+        customerLocation: 'Milan',
+        productName: 'Draped Dress',
+        rating: 5,
+        comment: 'Minimalist silhouette with thoughtful seam work. Exceeded expectations.',
+      },
+    ]
+
+    const createdIds = []
+    for (const item of guestSubmissions) {
+      const res = await apiRequest(baseUrl, '/api/v1/reviews', {
+        method: 'POST',
+        headers: browserHeaders(item.device, {
+          'X-Forwarded-For': item.ip,
+          'X-Client-Dwell-Ms': '4200',
+        }),
+        body: {
+          customerName: item.customerName,
+          customerLocation: item.customerLocation,
+          productName: item.productName,
+          rating: item.rating,
+          comment: item.comment,
+        },
+      })
+      assert.equal(res.status, 201)
+      assert.equal(res.json.data.review.isFeatured, false)
+      assert.equal(res.json.data.review.deviceHash, undefined)
+      createdIds.push(res.json.data.review.id)
+    }
+
+    // Verify raw device IDs are NEVER stored in PostgreSQL reviews table
+    const serializedReviews = JSON.stringify(Array.from(db._state.reviews.values()))
+    assert.ok(!serializedReviews.includes(guestSubmissions[0].device))
+
+    // 3. Before Admin curates, public showcase returns 0 featured reviews (zero demo fallback)
+    const initialPublic = await apiRequest(baseUrl, '/api/v1/reviews/featured', {
+      headers: browserHeaders(guestSubmissions[0].device, { 'X-Forwarded-For': guestSubmissions[0].ip }),
+    })
+    assert.equal(initialPublic.status, 200)
+    assert.equal(initialPublic.json.data.reviews.length, 0)
+    assert.equal(initialPublic.json.data.stats.totalCount, 4)
+
+    // 4. Bot tripping review honeypot gets immediate SEVERE DEVICE+NETWORK ban
+    const spamReview = await apiRequest(baseUrl, '/api/v1/reviews', {
+      method: 'POST',
+      headers: browserHeaders(botDevice, { 'X-Forwarded-For': botIp }),
+      body: {
+        customerName: 'Spam Bot',
+        rating: 1,
+        comment: 'Buy cheap replicas at spam link dot example right now!',
+        website: 'http://spam.example',
+      },
+    })
+    assert.equal(spamReview.status, 403)
+    assert.equal(spamReview.json.error.code, 'TEMPORARY_BAN')
+
+    // 5. Authenticate Admin via full 2FA
+    const captchaRes = await apiRequest(baseUrl, '/api/v1/auth/captcha', {
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+    })
+    await sleep(1050)
+    const step1 = await apiRequest(baseUrl, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      body: {
+        email: ADMIN_EMAIL,
+        password: ADMIN_PASSWORD,
+        captchaToken: captchaRes.json.data.selfHosted.challengeToken,
+        captchaAnswer: captchaRes.json.data.selfHosted._testAnswer,
+      },
+    })
+    assert.equal(step1.status, 200)
+    const step2 = await apiRequest(baseUrl, '/api/v1/auth/verify-otp', {
+      method: 'POST',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      body: {
+        challengeToken: step1.json.data.challengeToken,
+        otp: step1.json.data._testOtp,
+      },
+    })
+    assert.equal(step2.status, 200)
+    const adminCookies = cookieHeaderFromSetCookies(step2.setCookies)
+
+    // 6. Admin lists all 4 reviews
+    const adminList = await apiRequest(baseUrl, '/api/v1/reviews', {
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+    })
+    assert.equal(adminList.status, 200)
+    assert.equal(adminList.json.data.reviews.length, 4)
+
+    // 7. Selecting 4 reviews is strictly rejected (max 3 featured allowed)
+    const tooMany = await apiRequest(baseUrl, '/api/v1/reviews/featured', {
+      method: 'PUT',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+      body: { reviewIds: createdIds },
+    })
+    assert.equal(tooMany.status, 400)
+
+    // 8. Admin freely chooses 3 reviews in custom display order [r3, r1, r4]
+    const chosenOrder = [createdIds[2], createdIds[0], createdIds[3]]
+    const curated = await apiRequest(baseUrl, '/api/v1/reviews/featured', {
+      method: 'PUT',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+      body: { reviewIds: chosenOrder },
+    })
+    assert.equal(curated.status, 200)
+    assert.equal(curated.json.data.stats.featuredCount, 3)
+
+    // 9. Public storefront endpoint returns ONLY those 3 reviews in exact Admin order
+    const publicFeatured = await apiRequest(baseUrl, '/api/v1/reviews/featured', {
+      headers: browserHeaders(guestSubmissions[0].device, { 'X-Forwarded-For': guestSubmissions[0].ip }),
+    })
+    assert.equal(publicFeatured.status, 200)
+    assert.deepEqual(
+      publicFeatured.json.data.reviews.map((r) => r.id),
+      chosenOrder,
+    )
+    assert.deepEqual(
+      publicFeatured.json.data.reviews.map((r) => r.featuredOrder),
+      [1, 2, 3],
+    )
+    assert.equal(publicFeatured.json.data.reviews[0].deviceHash, undefined)
+    assert.equal(publicFeatured.json.data.reviews[0].networkHash, undefined)
+
+    // 10. Deleting a featured review compacts remaining featured slot numbers cleanly
+    const delRes = await apiRequest(baseUrl, `/api/v1/reviews/${chosenOrder[0]}`, {
+      method: 'DELETE',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+    })
+    assert.equal(delRes.status, 200)
+    assert.equal(delRes.json.data.deleted, true)
+
+    const afterDeletePublic = await apiRequest(baseUrl, '/api/v1/reviews/featured', {
+      headers: browserHeaders(guestSubmissions[0].device, { 'X-Forwarded-For': guestSubmissions[0].ip }),
+    })
+    assert.equal(afterDeletePublic.status, 200)
+    assert.deepEqual(
+      afterDeletePublic.json.data.reviews.map((r) => r.id),
+      [chosenOrder[1], chosenOrder[2]],
+    )
+    assert.deepEqual(
+      afterDeletePublic.json.data.reviews.map((r) => r.featuredOrder),
+      [1, 2],
+    )
   })
 })

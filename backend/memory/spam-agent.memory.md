@@ -39,5 +39,5 @@
 ---
 
 ## 4. Phase 2+ Backlog (Spam Agent)
-- Add route-specific profiles (`catalog`, `checkout`, `coupon`, `auth`) in `antiSpamGuard` so shoppers browsing freely never trip throttles while fake-order spam and promo-code brute-forcing escalate immediately to `trama-ban`.
+- Implemented route-specific profiles (`auth`, `checkout`, `coupon`, `review`, `default`) in `antiSpamGuard` so shoppers browsing freely never trip throttles while fake-order spam, review-spam bots (`reviewSoftLimitPer10s: 2`, `reviewFloodPer10s: 5`, `reviewFloodPer60s: 10`), and promo-code brute-forcing escalate immediately to `trama-ban`.
 - Prepare optional Redis backing adapter (`RedisAntiSpamStore`) for horizontal multi-instance production scaling.

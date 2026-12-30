@@ -6,7 +6,11 @@ export default function FormField({
   type = 'text',
   autoComplete,
   defaultValue,
+  value,
+  onChange,
+  placeholder,
   required = true,
+  ...rest
 }) {
   return (
     <label className="block min-w-0 text-sm text-ink">
@@ -15,9 +19,13 @@ export default function FormField({
         name={name}
         type={type}
         autoComplete={autoComplete}
-        defaultValue={defaultValue}
+        defaultValue={value === undefined ? defaultValue : undefined}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
         required={required}
         className={`${UI_CLASSES.input} mt-2`}
+        {...rest}
       />
     </label>
   )

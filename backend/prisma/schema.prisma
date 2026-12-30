@@ -218,3 +218,22 @@ model Coupon {
 
   @@map("coupons")
 }
+
+model Review {
+  id               String   @id @default(cuid())
+  customerName     String
+  customerLocation String   @default("")
+  productName      String   @default("")
+  rating           Int
+  comment          String
+  isFeatured       Boolean  @default(false)
+  featuredOrder    Int?
+  deviceHash       String?
+  networkHash      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([isFeatured, featuredOrder, createdAt])
+  @@index([createdAt])
+  @@map("reviews")
+}

@@ -24,6 +24,22 @@ export function StoreProvider({ children }) {
   const [analytics, setAnalytics] = useState(null)
   const [audit, setAudit] = useState([])
   const [coupons, setCoupons] = useState([])
+  const [featuredReviews, setFeaturedReviews] = useState([])
+  const [featuredReviewsLoading, setFeaturedReviewsLoading] = useState(true)
+  const [featuredReviewsError, setFeaturedReviewsError] = useState('')
+  const [reviewsStats, setReviewsStats] = useState({
+    totalCount: 0,
+    featuredCount: 0,
+    maxFeatured: 3,
+    averageRating: 0,
+  })
+  const [adminReviews, setAdminReviews] = useState([])
+  const [adminReviewsStats, setAdminReviewsStats] = useState({
+    totalCount: 0,
+    featuredCount: 0,
+    maxFeatured: 3,
+    averageRating: 0,
+  })
   const [adminLoading, setAdminLoading] = useState(false)
   const [adminFeedback, setAdminFeedback] = useState({ type: '', message: '' })
   const [checkoutError, setCheckoutError] = useState('')
@@ -73,6 +89,23 @@ export function StoreProvider({ children }) {
     }
   }, [])
 
+  const refreshFeaturedReviews = useCallback(async () => {
+    setFeaturedReviewsLoading(true)
+    setFeaturedReviewsError('')
+    try {
+      const data = await storeApi.listFeaturedReviews()
+      setFeaturedReviews(Array.isArray(data?.reviews) ? data.reviews : [])
+      if (data?.stats) {
+        setReviewsStats(data.stats)
+      }
+    } catch (err) {
+      setFeaturedReviews([])
+      setFeaturedReviewsError(err.message || 'Unable to load client impressions right now.')
+    } finally {
+      setFeaturedReviewsLoading(false)
+    }
+  }, [])
+
   const refreshAnalytics = useCallback(
     async (days = period) => {
       try {
@@ -89,18 +122,24 @@ export function StoreProvider({ children }) {
     async (days = period) => {
       setAdminLoading(true)
       try {
-        const [productsRes, ordersRes, analyticsRes, couponsRes, logsRes] = await Promise.all([
-          storeApi.listProducts(),
-          storeApi.listOrders(),
-          storeApi.getAnalyticsOverview(days),
-          storeApi.listCoupons(),
-          storeApi.listAuditLogs(50),
-        ])
+        const [productsRes, ordersRes, analyticsRes, couponsRes, logsRes, reviewsRes] =
+          await Promise.all([
+            storeApi.listProducts(),
+            storeApi.listOrders(),
+            storeApi.getAnalyticsOverview(days),
+            storeApi.listCoupons(),
+            storeApi.listAuditLogs(50),
+            storeApi.listAdminReviews(),
+          ])
 
         setProducts(Array.isArray(productsRes?.products) ? productsRes.products : [])
         setOrders(Array.isArray(ordersRes?.orders) ? ordersRes.orders : [])
         setAnalytics(analyticsRes || null)
         setCoupons(Array.isArray(couponsRes?.coupons) ? couponsRes.coupons : [])
+        setAdminReviews(Array.isArray(reviewsRes?.reviews) ? reviewsRes.reviews : [])
+        if (reviewsRes?.stats) {
+          setAdminReviewsStats(reviewsRes.stats)
+        }
         setAudit(
           Array.isArray(logsRes?.logs)
             ? logsRes.logs.map((entry) => ({
@@ -128,7 +167,8 @@ export function StoreProvider({ children }) {
 
   useEffect(() => {
     refreshProducts()
-  }, [refreshProducts])
+    refreshFeaturedReviews()
+  }, [refreshProducts, refreshFeaturedReviews])
 
   useEffect(() => {
     const onHash = () => {
@@ -204,6 +244,13 @@ export function StoreProvider({ children }) {
   const scrollCatalog = useCallback(() => {
     requestAnimationFrame(() => {
       document.getElementById('catalog')?.scrollIntoView({ block: 'start' })
+    })
+  }, [])
+
+  const scrollReviews = useCallback(() => {
+    setNavOpen(false)
+    requestAnimationFrame(() => {
+      document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
   }, [])
 
@@ -456,6 +503,48 @@ export function StoreProvider({ children }) {
     [showAdminFeedback],
   )
 
+  const submitReview = useCallback(
+    async (payload, dwellMs) => {
+      const res = await storeApi.submitReview(payload, dwellMs)
+      await refreshFeaturedReviews()
+      return res.review
+    },
+    [refreshFeaturedReviews],
+  )
+
+  const updateFeaturedReviews = useCallback(
+    async (reviewIds) => {
+      const res = await storeApi.setFeaturedReviews(reviewIds)
+      setAdminReviews(Array.isArray(res?.reviews) ? res.reviews : [])
+      if (res?.stats) {
+        setAdminReviewsStats(res.stats)
+      }
+      await refreshFeaturedReviews()
+      const count = Array.isArray(reviewIds) ? reviewIds.length : 0
+      showAdminFeedback(
+        'success',
+        count === 0
+          ? 'Storefront review showcase cleared.'
+          : `Storefront showcase updated (${count} / 3 featured).`,
+      )
+    },
+    [refreshFeaturedReviews, showAdminFeedback],
+  )
+
+  const deleteReview = useCallback(
+    async (review) => {
+      await storeApi.deleteReview(review.id)
+      const reviewsRes = await storeApi.listAdminReviews()
+      setAdminReviews(Array.isArray(reviewsRes?.reviews) ? reviewsRes.reviews : [])
+      if (reviewsRes?.stats) {
+        setAdminReviewsStats(reviewsRes.stats)
+      }
+      await refreshFeaturedReviews()
+      showAdminFeedback('success', `Review from "${review.customerName}" removed.`)
+    },
+    [refreshFeaturedReviews, showAdminFeedback],
+  )
+
   const selectSection = useCallback((nextSection) => {
     setSection(nextSection)
     setAdminQuery('')
@@ -582,6 +671,16 @@ export function StoreProvider({ children }) {
     audit,
     coupons,
     toggleCoupon,
+    featuredReviews,
+    featuredReviewsLoading,
+    featuredReviewsError,
+    reviewsStats,
+    refreshFeaturedReviews,
+    submitReview,
+    adminReviews,
+    adminReviewsStats,
+    updateFeaturedReviews,
+    deleteReview,
     scene,
     setScene,
     closeScene,
@@ -612,6 +711,7 @@ export function StoreProvider({ children }) {
     browse,
     goHome,
     scrollCatalog,
+    scrollReviews,
     visibleProducts,
     hasActiveFilters,
     adminQuery,

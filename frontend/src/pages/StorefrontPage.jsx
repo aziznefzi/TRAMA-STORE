@@ -6,6 +6,8 @@ import CheckoutModal from '../components/store/CheckoutModal'
 import HeroSection from '../components/store/HeroSection'
 import OrderConfirmationModal from '../components/store/OrderConfirmationModal'
 import QuickViewModal from '../components/store/QuickViewModal'
+import ReviewModal from '../components/store/ReviewModal'
+import ReviewsSection from '../components/store/ReviewsSection'
 import SearchModal from '../components/store/SearchModal'
 import StoreFooter from '../components/store/StoreFooter'
 import StoreHeader from '../components/store/StoreHeader'
@@ -18,6 +20,7 @@ export default function StorefrontPage() {
       <main>
         <HeroSection />
         <CatalogSection />
+        <ReviewsSection />
       </main>
       <StoreFooter />
 
@@ -27,6 +30,7 @@ export default function StorefrontPage() {
       <CartDrawer />
       <CheckoutModal />
       <OrderConfirmationModal />
+      <ReviewModal />
     </>
   )
 }

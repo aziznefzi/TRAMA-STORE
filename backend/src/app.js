@@ -6,6 +6,7 @@ import { createAuthController } from './controllers/auth.controller.js'
 import { createCouponsController } from './controllers/coupons.controller.js'
 import { createOrdersController } from './controllers/orders.controller.js'
 import { createProductsController } from './controllers/products.controller.js'
+import { createReviewsController } from './controllers/reviews.controller.js'
 import { createSecurityController } from './controllers/security.controller.js'
 import { createUploadsController } from './controllers/uploads.controller.js'
 import { createPrismaClient } from './database/prisma.js'
@@ -23,6 +24,7 @@ import { createCouponsRoutes } from './routes/coupons.routes.js'
 import { createApiV1Router } from './routes/index.js'
 import { createOrdersRoutes } from './routes/orders.routes.js'
 import { createProductsRoutes } from './routes/products.routes.js'
+import { createReviewsRoutes } from './routes/reviews.routes.js'
 import { createSecurityRoutes } from './routes/security.routes.js'
 import { createUploadsRoutes } from './routes/uploads.routes.js'
 import { createAdminAuthService } from './services/auth/adminAuth.service.js'
@@ -32,6 +34,7 @@ import { createAnalyticsService } from './services/commerce/analytics.service.js
 import { createCouponService } from './services/commerce/coupon.service.js'
 import { createOrderService } from './services/commerce/order.service.js'
 import { createProductService } from './services/commerce/product.service.js'
+import { createReviewService } from './services/commerce/review.service.js'
 import { createUploadService } from './services/commerce/upload.service.js'
 import { createAntiSpamService } from './services/security/antiSpam.service.js'
 import { createAuditService } from './services/security/audit.service.js'
@@ -83,6 +86,9 @@ export function createApp(overrides = {}) {
   const analyticsService =
     overrides.analyticsService ??
     createAnalyticsService({ db, antiSpamService })
+  const reviewService =
+    overrides.reviewService ??
+    createReviewService({ db, auditService })
 
   // Middleware Pipeline
   const securityHeaders = createSecurityHeadersMiddleware({ env })
@@ -110,6 +116,7 @@ export function createApp(overrides = {}) {
   const analyticsController = createAnalyticsController({ analyticsService })
   const couponsController = createCouponsController({ couponService })
   const uploadsController = createUploadsController({ uploadService })
+  const reviewsController = createReviewsController({ reviewService })
 
   const authRoutes = createAuthRoutes({
     authController,
@@ -168,6 +175,14 @@ export function createApp(overrides = {}) {
     requireAdminAuth,
   })
 
+  const reviewsRoutes = createReviewsRoutes({
+    reviewsController,
+    banGuard,
+    antiSpamGuard,
+    deviceGuard,
+    requireAdminAuth,
+  })
+
   const apiV1Router = createApiV1Router({
     authRoutes,
     securityRoutes,
@@ -176,6 +191,7 @@ export function createApp(overrides = {}) {
     analyticsRoutes,
     couponsRoutes,
     uploadsRoutes,
+    reviewsRoutes,
     banGuard,
     antiSpamGuard,
   })
@@ -219,6 +235,7 @@ export function createApp(overrides = {}) {
       orderService,
       couponService,
       analyticsService,
+      reviewService,
     },
   }
 }

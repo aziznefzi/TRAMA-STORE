@@ -107,6 +107,11 @@
   - Added reusable `components/common/EmptyState.jsx` with a built-in **Refresh** button across Storefront Catalog, Admin Products, Orders, Customers, Coupons, and Audit Log.
   - Upgraded `ProductEditorModal.jsx` to support up to 30 color-linked images per product (preset or custom color name + hex swatch, multi-file device upload OR HTTPS URL, cover promotion, and per-photo removal).
   - Upgraded `ProductCard.jsx`, `QuickViewModal.jsx`, `CartDrawer.jsx`, `CheckoutModal.jsx`, and `ProductsVariantsGrid.jsx` so clicking any color swatch immediately switches the displayed photograph (with thumbnail angle switching inside `QuickViewModal`).
+- **2026-12-30 — Customer Reviews Showcase & Admin 3-Slot Curation Workspace:**
+  - Added `components/store/ReviewsSection.jsx` (`Worn & Considered`, displays up to 3 Admin-curated featured reviews + `Write a review` CTA + zero-demo empty state) and `components/store/ReviewModal.jsx` (1–5 star rating, name, optional city/garment selector using `FilterSelect` with `disablePortal`, comment, hidden `website` honeypot & dwell-time telemetry).
+  - Added `Reviews` scroll anchor in `StoreHeader.jsx` (desktop + mobile) and mounted `ReviewsSection` + `ReviewModal` in `StorefrontPage.jsx`.
+  - Added Studio Admin `Reviews` section (`components/admin/ReviewsSection.jsx` + `ADMIN_SECTIONS` entry) with a live **Storefront Showcase (0–3 slots)** panel supporting one-click feature/remove, left/right slot reordering, direct slot replacement when 3/3 are full, rating/visibility/search filtering, and 2-click deletion.
+  - Upgraded `AppIcon.jsx` (`star`, `starOutline`, `arrowLeft`, `arrowRight`), `FormField.jsx` (controlled `value`/`onChange`/`placeholder`), and `FilterSelect.jsx` (`disablePortal`, `bordered`).
 
 ---
 

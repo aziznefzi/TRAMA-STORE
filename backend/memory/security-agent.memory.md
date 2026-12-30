@@ -38,7 +38,7 @@
 ---
 
 ## 4. Automated Verification Baseline
-- `npm --prefix backend run test:security` → **8 / 8 passing** (hardened 2026-12-30):
+- `npm --prefix backend run test:security` → **10 / 10 passing** (hardened 2026-12-30):
   1. Headers, CORS & CSRF Guard
   2. Full 2-Step Login + Captcha Anti-Replay + OTP + Device Binding + Refresh Token Replay Family Revocation
   3. Anti-Spam Human Retry (`10` rapid retries -> polite `429` with `0` bans) vs Bot Honeypot (`SEVERE` attacker `DEVICE+NETWORK` ban ONLY — never `ACCOUNT`) + Raw Device ID Privacy
@@ -47,3 +47,5 @@
   6. Zero-Oracle Uniform Auth Errors (`401 INVALID_LOGIN_DETAILS` across malformed/captcha/email/password)
   7. Admin Anti-Self-DoS Immunity + Vector `<path>` SVG Captcha (zero `<text>`) + Clean Logout stale-tab refresh (`401 SESSION_REVOKED`, no false ban)
   8. Atomic OTP Concurrency Guard (2 simultaneous valid OTP redemptions -> only 1 succeeds) + Production `env.js` rejects `self_hosted`-only captcha
+  9. Phase 2 Commerce APIs (Products, Orders, Analytics, Coupons, Magic-Byte Image Uploads, Checkout Honeypot Ban)
+  10. Customer Reviews (Guest Submit + Zero Raw Device ID Storage, Honeypot `SEVERE` Ban, Admin-Only Curation enforcing max 3 Featured Slots in custom order, Deletion slot compaction)

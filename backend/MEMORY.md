@@ -29,6 +29,7 @@
 | `src/routes/analytics.routes.js` | `/api/v1/analytics` | Admin `GET /overview?days=30` *(KPIs, 7-bucket timeline, status breakdown, top products, security summary)* |
 | `src/routes/coupons.routes.js` | `/api/v1/coupons` | Guest `POST /validate` *(Ban + Coupon Brute-Force Anti-Spam)*; Admin `GET /`, `PATCH /:code/toggle` |
 | `src/routes/uploads.routes.js` | `/api/v1/uploads` | Admin `POST /product-image` *(5MB raw binary JPEG/PNG/WebP magic-byte verified — blocks SVG/XSS)*; Public `GET /:filename` *(Ban + Anti-Spam + UUID regex)* |
+| `src/routes/reviews.routes.js` | `/api/v1/reviews` | Public `GET /featured` *(max 3 Admin-curated)*; Guest `POST /` *(Ban + Review Anti-Spam + Honeypot + Device + Zod)*; Admin `GET /`, `PUT /featured` *(atomic 0..3 slot curation)*, `DELETE /:id` |
 
 ### Defense-in-Depth Pipeline on `/api/v1/auth/login`
 1. **Security Headers & Strict CORS (`securityHeaders.middleware.js`):** Helmet (CSP, HSTS, X-Content-Type-Options, Frameguard), strict `CORS_ORIGINS` allowlist with credentials, `16kb` JSON body cap, `X-Request-Id`.
@@ -60,6 +61,7 @@
 - **`Product`, `ProductImage` & `ProductVariant`:** Catalog pieces (`priceCents` integer cents, `badge`, `note`), unlimited color-linked gallery photos (`ProductImage`: `url`, `color`, `colorHex`, `sortOrder`, cascade delete), and color/size variants (`sku`, `stock`, `colorHex`, unique `[productId, color, size]`). **Zero fake/demo data is auto-seeded** — DB starts clean until Admin adds real products.
 - **`Order` & `OrderItem`:** Guest checkout orders (`orderNumber`, `customerName`, `customerEmail`, `customerPhone`, `shippingAddress`, `shippingCity`, `deliveryNotes`, `paymentMethod`, `status`: `PENDING|CONFIRMED|SHIPPED|DELIVERED|CANCELLED`, integer cents totals) with immutable `OrderItem` snapshots (`productName`, `unitPriceCents`, `lineTotalCents`).
 - **`Coupon`:** Promo codes (`code`, `discountPercent`, `isActive`, seeded with `ATELIER10`).
+- **`Review`:** Customer reviews (`customerName`, `customerLocation`, `productName`, `rating` 1..5, `comment`, `isFeatured`, `featuredOrder` 1..3, hashed `deviceHash`/`networkHash` only). Public storefront reads strictly the up to 3 Admin-chosen featured reviews.
 
 ---
 
@@ -90,3 +92,7 @@
 - **2026-12-30 — Phase 2 Live Commerce APIs & Admin Dashboard Integration:**
   - Added Prisma models (`Product`, `ProductVariant`, `Order`, `OrderItem`, `Coupon`), automatic idempotent catalog/coupon seed (`src/database/seed.js`), and route-specific anti-spam profiles (`auth`, `checkout`, `coupon`, `default`).
   - Built 5 fully middleware-guarded route modules (`products`, `orders`, `analytics`, `coupons`, `uploads`) with atomic PostgreSQL stock deduction (`WHERE stock >= qty`), 100% server-side pricing/coupons, Order Accept (`CONFIRMED`) & Delete (restoring stock on `PENDING`), and magic-byte verified image upload (JPEG/PNG/WebP only; blocks SVG/XSS).
+- **2026-12-30 — Customer Reviews & Admin 3-Slot Showcase Curation:**
+  - Added `Review` Prisma model (`reviews` table), `review` anti-spam profile (`reviewSoftLimitPer10s: 2`, `reviewFloodPer10s: 5`, `reviewFloodPer60s: 10`), `review.validator.js`, `review.service.js`, `reviews.controller.js`, and `reviews.routes.js` mounted at `/api/v1/reviews`.
+  - Enforced strict max-3 featured limit atomically via `PUT /api/v1/reviews/featured`, zero raw Device ID storage, zero hash leakage on public responses, and audit logging (`REVIEW_SUBMITTED`, `ADMIN_REVIEWS_FEATURED_UPDATED`, `ADMIN_REVIEW_DELETED`).
+  - Automated security test suite expanded to **10 / 10 passing**.

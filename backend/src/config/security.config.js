@@ -91,6 +91,9 @@ export const SECURITY_CONFIG = Object.freeze({
     couponSoftLimitPer10s: 4,
     couponFloodPer10s: 8,
     couponFloodPer60s: 20,
+    reviewSoftLimitPer10s: 2,
+    reviewFloodPer10s: 5,
+    reviewFloodPer60s: 10,
 
     // Distinct Device IDs from one IP in 60s indicating header-rotation spray
     deviceRotationSprayMutationThreshold: 4,

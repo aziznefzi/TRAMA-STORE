@@ -13,6 +13,7 @@ import OrdersTable from '../components/admin/OrdersTable'
 import ProductEditorModal from '../components/admin/ProductEditorModal'
 import ProductsVariantsGrid from '../components/admin/ProductsVariantsGrid'
 import RevenueChart from '../components/admin/RevenueChart'
+import ReviewsSection from '../components/admin/ReviewsSection'
 import SettingsSection from '../components/admin/SettingsSection'
 import VariantManagerModal from '../components/admin/VariantManagerModal'
 import FilterSelect from '../components/common/FilterSelect'
@@ -159,6 +160,7 @@ export default function AdminDashboardPage() {
 
           {['Overview', 'Orders'].includes(section) && <OrdersTable />}
           {section === 'Products & Variants' && <ProductsVariantsGrid />}
+          {section === 'Reviews' && <ReviewsSection />}
           {section === 'Customers' && <CustomersTable />}
           {section === 'Coupons' && <CouponsSection />}
           {section === 'Audit Log' && <AuditLogSection />}

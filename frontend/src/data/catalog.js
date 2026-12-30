@@ -25,6 +25,7 @@ export const ADMIN_SECTIONS = [
   ['Overview', 'grid'],
   ['Products & Variants', 'box'],
   ['Orders', 'bag'],
+  ['Reviews', 'starOutline'],
   ['Customers', 'people'],
   ['Coupons', 'tag'],
   ['Audit Log', 'clock'],

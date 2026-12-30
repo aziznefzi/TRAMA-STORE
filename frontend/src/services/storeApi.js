@@ -121,4 +121,12 @@ export const storeApi = Object.freeze({
 
   // Security Audit Logs (Admin)
   listAuditLogs: (limit = 50) => apiRequest(`/security/audit-logs?limit=${limit}`),
+
+  // Customer Reviews (Public 3-slot showcase + Guest submit + Admin curation/deletion)
+  listFeaturedReviews: () => apiRequest('/reviews/featured'),
+  submitReview: (body, dwellMs) => apiRequest('/reviews', { method: 'POST', body, dwellMs }),
+  listAdminReviews: () => apiRequest('/reviews'),
+  setFeaturedReviews: (reviewIds) =>
+    apiRequest('/reviews/featured', { method: 'PUT', body: { reviewIds } }),
+  deleteReview: (id) => apiRequest(`/reviews/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 })

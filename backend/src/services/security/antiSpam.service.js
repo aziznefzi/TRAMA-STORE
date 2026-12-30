@@ -38,6 +38,7 @@ export function createAntiSpamService() {
         authHits: [],
         checkoutHits: [],
         couponHits: [],
+        reviewHits: [],
         deviceHashes: new Map(),
         lastSeen: now,
       }
@@ -80,10 +81,12 @@ export function createAntiSpamService() {
     pruneTimestamps(netBucket.authHits, now - cfg.mediumWindowMs)
     pruneTimestamps(netBucket.checkoutHits, now - cfg.mediumWindowMs)
     pruneTimestamps(netBucket.couponHits, now - cfg.mediumWindowMs)
+    pruneTimestamps(netBucket.reviewHits, now - cfg.mediumWindowMs)
     netBucket.hits.push(now)
     if (effectiveProfile === 'auth') netBucket.authHits.push(now)
     if (effectiveProfile === 'checkout') netBucket.checkoutHits.push(now)
     if (effectiveProfile === 'coupon') netBucket.couponHits.push(now)
+    if (effectiveProfile === 'review') netBucket.reviewHits.push(now)
 
     // Track distinct Device IDs originating from the same network (detects header-rotation spoofing!)
     if (deviceContext.deviceHash) {
@@ -97,21 +100,25 @@ export function createAntiSpamService() {
     let devAuth10s = 0
     let devCheckout10s = 0
     let devCoupon10s = 0
+    let devReview10s = 0
     if (deviceContext.deviceHash) {
       const devBucket = getOrCreateBucket(deviceBuckets, deviceContext.deviceHash, now)
       pruneTimestamps(devBucket.hits, now - cfg.mediumWindowMs)
       pruneTimestamps(devBucket.authHits, now - cfg.mediumWindowMs)
       pruneTimestamps(devBucket.checkoutHits, now - cfg.mediumWindowMs)
       pruneTimestamps(devBucket.couponHits, now - cfg.mediumWindowMs)
+      pruneTimestamps(devBucket.reviewHits, now - cfg.mediumWindowMs)
       devBucket.hits.push(now)
       if (effectiveProfile === 'auth') devBucket.authHits.push(now)
       if (effectiveProfile === 'checkout') devBucket.checkoutHits.push(now)
       if (effectiveProfile === 'coupon') devBucket.couponHits.push(now)
+      if (effectiveProfile === 'review') devBucket.reviewHits.push(now)
 
       devHits10s = devBucket.hits.filter((t) => t >= now - cfg.shortWindowMs).length
       devAuth10s = devBucket.authHits.filter((t) => t >= now - cfg.shortWindowMs).length
       devCheckout10s = devBucket.checkoutHits.filter((t) => t >= now - cfg.shortWindowMs).length
       devCoupon10s = devBucket.couponHits.filter((t) => t >= now - cfg.shortWindowMs).length
+      devReview10s = devBucket.reviewHits.filter((t) => t >= now - cfg.shortWindowMs).length
     }
 
     const netHits10s = netBucket.hits.filter((t) => t >= now - cfg.shortWindowMs).length
@@ -122,6 +129,8 @@ export function createAntiSpamService() {
     const netCheckout60s = netBucket.checkoutHits.length
     const netCoupon10s = netBucket.couponHits.filter((t) => t >= now - cfg.shortWindowMs).length
     const netCoupon60s = netBucket.couponHits.length
+    const netReview10s = netBucket.reviewHits.filter((t) => t >= now - cfg.shortWindowMs).length
+    const netReview60s = netBucket.reviewHits.length
 
     // 1. Honeypot trap (invisible to humans; filled exclusively by bots/auto-fill scrapers)
     let hasMaliciousSignal = false
@@ -268,6 +277,39 @@ export function createAntiSpamService() {
       ) {
         riskScore = Math.max(riskScore, 30)
         signals.push(`COUPON_HUMAN_RETRY:${netCoupon10s}`)
+      }
+    } else if (effectiveProfile === 'review') {
+      // Guest review submission protection: stops review-spam bots while protecting genuine customers
+      const { isAutomatedUserAgent, hasBrowserHeaders } = deviceContext.browserIntegrity
+      if (isMutation && !deviceContext.hasValidDeviceId) {
+        riskScore += 45
+        hasMaliciousSignal = true
+        signals.push('REVIEW_MISSING_DEVICE_ID')
+      }
+      if (isMutation && isAutomatedUserAgent) {
+        riskScore += 45
+        hasMaliciousSignal = true
+        signals.push('REVIEW_AUTOMATED_CLIENT')
+      }
+      if (isMutation && deviceContext.dwellMs !== null && deviceContext.dwellMs < cfg.botInstantDwellMs) {
+        riskScore += 35
+        hasMaliciousSignal = true
+        signals.push(`REVIEW_INSTANT_DWELL_MS:${deviceContext.dwellMs}`)
+      }
+      if (
+        netReview10s > cfg.reviewFloodPer10s ||
+        devReview10s > cfg.reviewFloodPer10s ||
+        netReview60s > cfg.reviewFloodPer60s
+      ) {
+        riskScore += 75
+        signals.push(`REVIEW_FLOOD:${Math.max(netReview10s, devReview10s, netReview60s)}`)
+      } else if (
+        hasBrowserHeaders &&
+        !hasMaliciousSignal &&
+        netReview10s > cfg.reviewSoftLimitPer10s
+      ) {
+        riskScore = Math.max(riskScore, 30)
+        signals.push(`REVIEW_HUMAN_RETRY:${netReview10s}`)
       }
     } else if (netHits10s > cfg.humanGlobalSoftLimitPer10s && riskScore === 0) {
       riskScore += 30

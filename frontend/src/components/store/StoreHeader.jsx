@@ -14,11 +14,12 @@ export default function StoreHeader() {
     setSearchDraft,
     setScene,
     browse,
+    scrollReviews,
     goHome,
     switchView,
   } = useStore()
 
-  const mobileLinks = [...NAV_GROUPS, 'Account', 'Studio admin']
+  const mobileLinks = [...NAV_GROUPS, 'Reviews', 'Account', 'Studio admin']
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-canvas">
@@ -56,6 +57,13 @@ export default function StoreHeader() {
               {item}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={scrollReviews}
+            className="min-h-11 text-sm text-ink transition hover:text-earth"
+          >
+            Reviews
+          </button>
         </nav>
 
         <div className="flex items-center justify-end sm:gap-1">
@@ -109,6 +117,8 @@ export default function StoreHeader() {
               onClick={() => {
                 if (item === 'Studio admin') {
                   switchView(true)
+                } else if (item === 'Reviews') {
+                  scrollReviews()
                 } else if (item === 'Account') {
                   setScene('account')
                   setNavOpen(false)

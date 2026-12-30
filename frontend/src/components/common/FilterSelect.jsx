@@ -6,7 +6,14 @@ function ChevronIcon(props) {
   return <KeyboardArrowDownOutlinedIcon {...props} sx={{ fontSize: 16 }} />
 }
 
-export default function FilterSelect({ name, value, onChange, options }) {
+export default function FilterSelect({
+  name,
+  value,
+  onChange,
+  options,
+  disablePortal = false,
+  bordered = false,
+}) {
   return (
     <Select
       variant="standard"
@@ -22,6 +29,7 @@ export default function FilterSelect({ name, value, onChange, options }) {
         return match ? match[1] : selected
       }}
       MenuProps={{
+        disablePortal,
         PaperProps: {
           elevation: 0,
           sx: (theme) => ({
@@ -43,6 +51,9 @@ export default function FilterSelect({ name, value, onChange, options }) {
       }}
       sx={(theme) => ({
         minHeight: 44,
+        width: bordered ? '100%' : 'auto',
+        border: bordered ? `1px solid ${theme.palette.divider}` : 'none',
+        backgroundColor: bordered ? theme.palette.background.paper : 'transparent',
         fontSize: '0.875rem',
         color: theme.palette.text.primary,
         '&:hover': {
@@ -53,7 +64,7 @@ export default function FilterSelect({ name, value, onChange, options }) {
         },
         '& .MuiSelect-select': {
           py: '10px',
-          pl: '8px',
+          pl: bordered ? '12px' : '8px',
           pr: '28px !important',
           minHeight: 'auto',
           display: 'flex',
@@ -61,7 +72,7 @@ export default function FilterSelect({ name, value, onChange, options }) {
           backgroundColor: 'transparent !important',
         },
         '& .MuiSelect-icon': {
-          right: 4,
+          right: bordered ? 8 : 4,
           color: 'inherit',
           transition: 'transform 150ms ease, color 150ms ease',
         },

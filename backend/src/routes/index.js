@@ -12,6 +12,7 @@ import { Router } from 'express'
  *   - /api/v1/analytics -> analytics.routes.js (Admin Statistics, Revenue/Orders Charts & Top Pieces)
  *   - /api/v1/coupons   -> coupons.routes.js   (Guest Promo Validation & Admin Coupon Toggle)
  *   - /api/v1/uploads   -> uploads.routes.js   (Magic-Byte Verified Admin Product Image Upload/Serving)
+ *   - /api/v1/reviews   -> reviews.routes.js   (Guest Reviews, Public 3-Slot Showcase & Admin Curation)
  */
 export function createApiV1Router({
   authRoutes,
@@ -21,6 +22,7 @@ export function createApiV1Router({
   analyticsRoutes,
   couponsRoutes,
   uploadsRoutes,
+  reviewsRoutes,
   banGuard,
   antiSpamGuard,
 }) {
@@ -42,6 +44,7 @@ export function createApiV1Router({
   router.use('/analytics', analyticsRoutes)
   router.use('/coupons', couponsRoutes)
   router.use('/uploads', uploadsRoutes)
+  router.use('/reviews', reviewsRoutes)
 
   return router
 }
