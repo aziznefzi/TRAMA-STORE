@@ -10,13 +10,13 @@ You are working inside the **TRAMA** Express.js + PostgreSQL (Prisma) backend (`
 > **Security ALWAYS takes precedence over performance.** Whenever a trade-off arises between speed/convenience and security (e.g., failing closed vs failing open, constant-time comparison, extra cryptographic verification, strict payload limits, re-checking bans/sessions against PostgreSQL), **ALWAYS choose Security**. Optimize performance ONLY when zero security guarantees are weakened.
 
 ## 1. Mandatory Memory & Agent Ownership Protocol
-1. **Before editing:** Always read [`backend/MEMORY.md`](./MEMORY.md).
-2. **Respect Domain Agents:** Each security subsystem has a dedicated agent specification in `.agents/agents/`:
-   - `trama-security` — General AppSec, headers, CORS, CSRF, validation, crypto, audit logs.
-   - `trama-auth` — Admin-only `.env` authentication, scrypt password hashing, Resend 2FA OTP, HttpOnly sessions.
-   - `trama-spam` — Intelligent Anti-DDoS & Anti-Spam risk scoring (human retries vs bot/script attacks).
-   - `trama-ban` — Progressive dual-scope ban engine (10m → 20m → 30m → Permanent; Account vs Device+Account+Network).
-3. **After editing:** Update [`backend/MEMORY.md`](./MEMORY.md) with any new routes, Prisma models, env vars, security rules, or solved pitfalls.
+1. **Before editing:** Always read [`backend/MEMORY.md`](./MEMORY.md) plus the matching domain agent's dedicated memory file in `backend/memory/`.
+2. **Respect Domain Agents & Auto-Discovered Skills:** Each security subsystem has a dedicated agent spec (`.agents/agents/`), workspace skill (`.agents/skills/`), and dedicated memory (`backend/memory/`):
+   - **`trama-security`** — Skill: `trama-security-agent` | Memory: `backend/memory/security-agent.memory.md` (General AppSec, headers, CORS, CSRF, validation, crypto, zero-oracle errors, audit logs).
+   - **`trama-spam`** — Skill: `trama-spam-agent` | Memory: `backend/memory/spam-agent.memory.md` (Intelligent Anti-DDoS & Anti-Spam risk scoring: human retries vs bot/script attacks).
+   - **`trama-ban`** — Skill: `trama-ban-agent` | Memory: `backend/memory/ban-agent.memory.md` (Progressive dual-scope ban engine: 10m → 20m → 30m → Permanent; Account vs Device+Network+Account).
+   - **`trama-auth`** — Spec: `.agents/agents/trama-auth-agent.md` (Admin-only `.env` authentication, scrypt password hashing, Resend 2FA OTP, HttpOnly sessions).
+3. **After editing:** Update both the domain agent's memory in `backend/memory/` and [`backend/MEMORY.md`](./MEMORY.md) with any new routes, Prisma models, env vars, security rules, or solved pitfalls.
 
 ## 2. Absolute Security Invariants (Never Violate)
 1. **Admin Credentials ONLY in `.env`:** Never store Admin email or Admin password in PostgreSQL. `.env` holds `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` (scrypt hash, NEVER plaintext). Always verify with constant-time comparison (`crypto.timingSafeEqual`).

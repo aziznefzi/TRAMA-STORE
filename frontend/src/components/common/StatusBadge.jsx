@@ -1,6 +1,6 @@
 export default function StatusBadge({ status }) {
   const tone =
-    status === 'Delivered'
+    status === 'Delivered' || status === 'Confirmed'
       ? 'bg-[#e1ece3] text-[#31513a]'
       : status === 'Shipped'
         ? 'bg-[#e1e8ef] text-[#314a62]'

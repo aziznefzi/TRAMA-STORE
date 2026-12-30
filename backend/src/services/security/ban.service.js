@@ -7,21 +7,31 @@ const TARGET_PRIORITY = { DEVICE: 3, NETWORK: 2, ACCOUNT: 1 }
  * Owned by: trama-ban
  *
  * Intelligent Progressive Dual-Scope Ban Engine:
- *   - Strike 1 -> 10 minutes
- *   - Strike 2 -> 20 minutes
- *   - Strike 3 -> 30 minutes
- *   - Strike 4+ -> PERMANENT
+ *   - DEVICE / NETWORK (attackers, spammers, tamperers):
+ *       Strike 1 -> 10 minutes
+ *       Strike 2 -> 20 minutes
+ *       Strike 3 -> 30 minutes
+ *       Strike 4+ -> PERMANENT
+ *   - ACCOUNT (temporary credential-guessing cooldown ONLY):
+ *       Strike 1 -> 10 minutes
+ *       Strike 2 -> 20 minutes
+ *       Strike 3+ -> 30 minutes (NEVER PERMANENT — prevents unauthenticated Admin Self-DoS lockout!)
  *
  * Dual Scope:
- *   - NORMAL severity -> ACCOUNT ban only (+ security alert email to Admin).
- *   - SEVERE severity -> DEVICE (hashed) + NETWORK (hashed) + ACCOUNT ban simultaneously.
+ *   - NORMAL severity -> ACCOUNT temporary cooldown only (+ security alert email to Admin).
+ *   - SEVERE severity -> DEVICE (hashed) + NETWORK (hashed) ban ONLY (never locks global Admin ACCOUNT).
  *
  * PRIVACY INVARIANT: Only irreversible HMAC-SHA256 hashes are stored in PostgreSQL `security_bans`.
  * SECURITY INVARIANT: Fails CLOSED on database lookup errors.
  */
 export function createBanService({ db, auditService, mailerService, env }) {
-  const { escalationMinutes, permanentStrikeThreshold, cacheTtlMs, maxCacheEntries } =
-    SECURITY_CONFIG.ban
+  const {
+    escalationMinutes,
+    permanentStrikeThreshold,
+    allowPermanentAccountBan,
+    cacheTtlMs,
+    maxCacheEntries,
+  } = SECURITY_CONFIG.ban
 
   // Short-TTL cache for active bans only (invalidated immediately on write/revoke)
   const activeBanCache = new Map()
@@ -50,12 +60,13 @@ export function createBanService({ db, auditService, mailerService, env }) {
     }
   }
 
-  function computeEscalation(nextStrike) {
-    if (nextStrike >= permanentStrikeThreshold) {
+  function computeEscalation(nextStrike, targetType = 'DEVICE') {
+    const canBePermanent = targetType !== 'ACCOUNT' || allowPermanentAccountBan
+    if (canBePermanent && nextStrike >= permanentStrikeThreshold) {
       return { isPermanent: true, expiresAt: null, durationMinutes: null }
     }
-    const durationMinutes =
-      escalationMinutes[nextStrike - 1] ?? escalationMinutes[escalationMinutes.length - 1]
+    const idx = Math.min(Math.max(0, nextStrike - 1), escalationMinutes.length - 1)
+    const durationMinutes = escalationMinutes[idx]
     return {
       isPermanent: false,
       expiresAt: new Date(Date.now() + durationMinutes * 60 * 1000),
@@ -142,10 +153,76 @@ export function createBanService({ db, auditService, mailerService, env }) {
     }
   }
 
+  async function upsertProgressiveBan({
+    targetType,
+    targetHash,
+    normalizedSeverity,
+    reason,
+    signals,
+  }) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const existing = await db.securityBan.findUnique({
+        where: {
+          targetType_targetHash: { targetType, targetHash },
+        },
+      })
+
+      // If already permanently banned and not revoked, preserve permanence (DEVICE/NETWORK only)
+      if (existing && existing.isPermanent && !existing.revokedAt) {
+        return existing
+      }
+
+      const baseStrike = existing && !existing.revokedAt ? existing.strikeCount : 0
+      const nextStrike = baseStrike + 1
+      const { isPermanent, expiresAt } = computeEscalation(nextStrike, targetType)
+
+      if (existing) {
+        return db.securityBan.update({
+          where: { id: existing.id },
+          data: {
+            strikeCount: nextStrike,
+            severity:
+              existing.severity === 'SEVERE' || normalizedSeverity === 'SEVERE'
+                ? 'SEVERE'
+                : 'NORMAL',
+            reason,
+            isPermanent,
+            expiresAt,
+            revokedAt: null,
+            revokedReason: null,
+            lastSignals: signals ?? undefined,
+          },
+        })
+      }
+
+      try {
+        return await db.securityBan.create({
+          data: {
+            targetType,
+            targetHash,
+            strikeCount: nextStrike,
+            severity: normalizedSeverity,
+            reason,
+            isPermanent,
+            expiresAt,
+            lastSignals: signals ?? undefined,
+          },
+        })
+      } catch (err) {
+        // Handle concurrent create race on unique [targetType, targetHash]
+        if (err?.code === 'P2002' && attempt === 0) {
+          continue
+        }
+        throw err
+      }
+    }
+    throw new Error('Failed to upsert progressive ban')
+  }
+
   /**
    * Escalates a security violation according to TRAMA's progressive dual-scope policy.
-   *   - NORMAL -> ACCOUNT only
-   *   - SEVERE -> DEVICE + NETWORK + ACCOUNT
+   *   - NORMAL -> temporary ACCOUNT cooldown (never permanent; protects against Admin Self-DoS)
+   *   - SEVERE -> progressive DEVICE + NETWORK ban (10m -> 20m -> 30m -> PERMANENT on attacker only!)
    */
   async function recordViolation({
     severity = 'NORMAL',
@@ -160,14 +237,15 @@ export function createBanService({ db, auditService, mailerService, env }) {
     const targets = []
 
     if (normalizedSeverity === 'SEVERE') {
+      // Strictly ban the attacker's DEVICE + NETWORK — NEVER permanently lock the global Admin ACCOUNT!
       if (deviceHash) targets.push({ targetType: 'DEVICE', targetHash: deviceHash })
       if (networkHash) targets.push({ targetType: 'NETWORK', targetHash: networkHash })
-      if (accountHash) targets.push({ targetType: 'ACCOUNT', targetHash: accountHash })
     } else {
       if (accountHash) {
         targets.push({ targetType: 'ACCOUNT', targetHash: accountHash })
-      } else if (networkHash) {
-        targets.push({ targetType: 'NETWORK', targetHash: networkHash })
+      } else {
+        if (deviceHash) targets.push({ targetType: 'DEVICE', targetHash: deviceHash })
+        if (networkHash) targets.push({ targetType: 'NETWORK', targetHash: networkHash })
       }
     }
 
@@ -183,51 +261,13 @@ export function createBanService({ db, auditService, mailerService, env }) {
 
     try {
       for (const { targetType, targetHash } of targets) {
-        const existing = await db.securityBan.findUnique({
-          where: {
-            targetType_targetHash: { targetType, targetHash },
-          },
+        const saved = await upsertProgressiveBan({
+          targetType,
+          targetHash,
+          normalizedSeverity,
+          reason,
+          signals,
         })
-
-        // If already permanently banned and not revoked, preserve permanence
-        if (existing && existing.isPermanent && !existing.revokedAt) {
-          updatedRecords.push(existing)
-          continue
-        }
-
-        const nextStrike = existing ? existing.strikeCount + 1 : 1
-        const { isPermanent, expiresAt } = computeEscalation(nextStrike)
-
-        const saved = existing
-          ? await db.securityBan.update({
-              where: { id: existing.id },
-              data: {
-                strikeCount: nextStrike,
-                severity:
-                  existing.severity === 'SEVERE' || normalizedSeverity === 'SEVERE'
-                    ? 'SEVERE'
-                    : 'NORMAL',
-                reason,
-                isPermanent,
-                expiresAt,
-                revokedAt: null,
-                revokedReason: null,
-                lastSignals: signals ?? undefined,
-              },
-            })
-          : await db.securityBan.create({
-              data: {
-                targetType,
-                targetHash,
-                strikeCount: nextStrike,
-                severity: normalizedSeverity,
-                reason,
-                isPermanent,
-                expiresAt,
-                lastSignals: signals ?? undefined,
-              },
-            })
-
         updatedRecords.push(saved)
       }
     } catch {
@@ -313,6 +353,9 @@ export function createBanService({ db, auditService, mailerService, env }) {
     const updated = await db.securityBan.update({
       where: { id },
       data: {
+        strikeCount: 0,
+        isPermanent: false,
+        expiresAt: null,
         revokedAt: new Date(),
         revokedReason: revokedReason || 'Revoked by Studio Admin',
       },

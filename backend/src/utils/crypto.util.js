@@ -11,6 +11,34 @@ const SCRYPT_PARAMS = Object.freeze({
   maxmem: 64 * 1024 * 1024,
 })
 
+// Concurrency semaphore around memory-hard scrypt (~32MB RAM per call) to prevent OOM amplification DoS
+const MAX_CONCURRENT_SCRYPT = 4
+let activeScryptOps = 0
+const scryptWaitQueue = []
+
+function withScryptSlot(fn) {
+  return new Promise((resolve, reject) => {
+    const run = async () => {
+      activeScryptOps += 1
+      try {
+        resolve(await fn())
+      } catch (err) {
+        reject(err)
+      } finally {
+        activeScryptOps -= 1
+        const next = scryptWaitQueue.shift()
+        if (next) next()
+      }
+    }
+
+    if (activeScryptOps < MAX_CONCURRENT_SCRYPT) {
+      run()
+    } else {
+      scryptWaitQueue.push(run)
+    }
+  })
+}
+
 /**
  * Generates a memory-hard scrypt password hash safe for `.env` storage.
  * Format: scrypt$<N>$<r>$<p>$<saltHex>$<derivedKeyHex>
@@ -50,12 +78,14 @@ export async function verifyPassword(plainPassword, storedHash) {
     return false
   }
 
-  const derived = await scryptAsync(plainPassword, salt, expected.length, {
-    N,
-    r,
-    p,
-    maxmem: Math.max(64 * 1024 * 1024, 256 * N * r),
-  })
+  const derived = await withScryptSlot(() =>
+    scryptAsync(plainPassword, salt, expected.length, {
+      N,
+      r,
+      p,
+      maxmem: Math.max(64 * 1024 * 1024, 256 * N * r),
+    }),
+  )
 
   if (derived.length !== expected.length) {
     return false

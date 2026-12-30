@@ -17,7 +17,8 @@ export default function ProductCard({ product, onOpen }) {
           aria-label={`View ${product.name}`}
         >
           <ProductImage
-            id={product.id}
+            id={product.slug || product.id}
+            src={product.imageUrl}
             alt={product.name}
             className="aspect-[4/5] w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.035]"
           />

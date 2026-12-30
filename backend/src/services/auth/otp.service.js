@@ -64,13 +64,19 @@ export function createOtpService({ db, env, mailerService, banService, auditServ
     }
   }
 
-  async function verifyChallenge({ challengeToken, otp, deviceHash, networkHash, accountHash, requestId }) {
+  async function verifyChallenge({ challengeToken, otp, deviceHash, networkHash, requestId }) {
+    const now = new Date()
     const challengeTokenHash = hashChallengeToken(challengeToken)
     const challenge = await db.authChallenge.findUnique({
       where: { challengeTokenHash },
     })
 
-    if (!challenge || challenge.consumedAt || new Date(challenge.expiresAt) <= new Date()) {
+    if (
+      !challenge ||
+      challenge.consumedAt ||
+      challenge.attempts >= challenge.maxAttempts ||
+      new Date(challenge.expiresAt) <= now
+    ) {
       throw new AuthError(
         'The provided verification details are incorrect or expired. Please try again.',
         'INVALID_VERIFICATION_DETAILS',
@@ -88,32 +94,66 @@ export function createOtpService({ db, env, mailerService, banService, auditServ
         requestId,
         metadata: { challengeId: challenge.id },
       })
+      // Ban ONLY the tampering attacker's DEVICE + NETWORK — never permanently lock the Admin ACCOUNT!
       const ban = await banService.recordViolation({
         severity: 'SEVERE',
         reason: '2FA challenge redemption attempted from a mismatched device',
         deviceHash,
         networkHash,
-        accountHash,
+        accountHash: null,
         signals: ['OTP_DEVICE_MISMATCH'],
         requestId,
       })
       throw banService.buildBanError(ban)
     }
 
+    // Log network transition (e.g., mobile Wi-Fi <-> 5G switch) without falsely banning a legitimate Admin
+    if (challenge.networkHash && networkHash && challenge.networkHash !== networkHash) {
+      await auditService.record({
+        eventType: 'OTP_NETWORK_CHANGED',
+        severity: 'WARN',
+        deviceHash,
+        networkHash,
+        requestId,
+        metadata: { challengeId: challenge.id },
+      })
+    }
+
     const candidateHash = hashOtp(challengeTokenHash, otp)
     const isMatch = timingSafeEqualHex(candidateHash, challenge.otpHash)
 
     if (!isMatch) {
-      const nextAttempts = challenge.attempts + 1
-      const exhausted = nextAttempts >= challenge.maxAttempts
-
-      await db.authChallenge.update({
-        where: { id: challenge.id },
+      // Atomic conditional increment prevents concurrent TOCTOU brute-force races
+      const incResult = await db.authChallenge.updateMany({
+        where: {
+          id: challenge.id,
+          consumedAt: null,
+          attempts: { lt: challenge.maxAttempts },
+          expiresAt: { gt: now },
+        },
         data: {
-          attempts: nextAttempts,
-          consumedAt: exhausted ? new Date() : null,
+          attempts: { increment: 1 },
         },
       })
+
+      if (incResult.count === 0) {
+        throw new AuthError(
+          'The provided verification details are incorrect or expired. Please try again.',
+          'INVALID_VERIFICATION_DETAILS',
+          401,
+        )
+      }
+
+      const refreshed = await db.authChallenge.findUnique({ where: { id: challenge.id } })
+      const nextAttempts = refreshed?.attempts ?? challenge.attempts + 1
+      const exhausted = nextAttempts >= challenge.maxAttempts
+
+      if (exhausted) {
+        await db.authChallenge.updateMany({
+          where: { id: challenge.id, consumedAt: null },
+          data: { consumedAt: new Date() },
+        })
+      }
 
       await auditService.record({
         eventType: 'OTP_VERIFICATION_FAILED',
@@ -125,12 +165,13 @@ export function createOtpService({ db, env, mailerService, banService, auditServ
       })
 
       if (exhausted) {
+        // Ban ONLY the brute-forcing DEVICE + NETWORK — never lock the global Admin ACCOUNT!
         const ban = await banService.recordViolation({
           severity: 'SEVERE',
           reason: 'Repeated invalid 2FA verification code attempts (OTP brute-force)',
           deviceHash,
           networkHash,
-          accountHash,
+          accountHash: null,
           signals: [`OTP_BRUTE_FORCE:${nextAttempts}`],
           requestId,
         })
@@ -144,27 +185,67 @@ export function createOtpService({ db, env, mailerService, banService, auditServ
       )
     }
 
-    // Consume single-use challenge immediately
-    await db.authChallenge.update({
-      where: { id: challenge.id },
+    // Atomic single-use consumption prevents concurrent replay minting multiple sessions!
+    const claimed = await db.authChallenge.updateMany({
+      where: {
+        id: challenge.id,
+        consumedAt: null,
+        attempts: { lt: challenge.maxAttempts },
+        expiresAt: { gt: now },
+      },
       data: { consumedAt: new Date() },
     })
+
+    if (claimed.count !== 1) {
+      throw new AuthError(
+        'The provided verification details are incorrect or expired. Please try again.',
+        'INVALID_VERIFICATION_DETAILS',
+        401,
+      )
+    }
 
     return challenge
   }
 
   async function resendChallenge({ challengeToken, deviceHash, networkHash, requestId }) {
+    const now = new Date()
     const challengeTokenHash = hashChallengeToken(challengeToken)
     const challenge = await db.authChallenge.findUnique({
       where: { challengeTokenHash },
     })
 
-    if (!challenge || challenge.consumedAt || new Date(challenge.expiresAt) <= new Date()) {
-      throw new AuthError('Verification session expired. Please sign in again.', 'OTP_EXPIRED')
+    if (
+      !challenge ||
+      challenge.consumedAt ||
+      challenge.attempts >= challenge.maxAttempts ||
+      new Date(challenge.expiresAt) <= now
+    ) {
+      throw new AuthError(
+        'The provided verification details are incorrect or expired. Please try again.',
+        'INVALID_VERIFICATION_DETAILS',
+        401,
+      )
     }
 
     if (challenge.deviceHash !== deviceHash) {
-      throw new AuthError('Device verification failed. Please sign in again.', 'OTP_DEVICE_MISMATCH', 403)
+      await auditService.record({
+        eventType: 'OTP_RESEND_DEVICE_MISMATCH',
+        severity: 'CRITICAL',
+        deviceHash,
+        networkHash,
+        requestId,
+        metadata: { challengeId: challenge.id },
+      })
+      const ban = await banService.recordViolation({
+        severity: 'SEVERE',
+        reason: '2FA OTP resend attempted from a mismatched device',
+        deviceHash,
+        networkHash,
+        accountHash: null,
+        signals: ['OTP_RESEND_DEVICE_MISMATCH'],
+        requestId,
+      })
+      throw banService.buildBanError(ban)
     }
 
     if (challenge.resendCount >= cfg.maxResends) {
@@ -181,16 +262,28 @@ export function createOtpService({ db, env, mailerService, banService, auditServ
     const otpHash = hashOtp(challengeTokenHash, otp)
     const expiresAt = new Date(Date.now() + cfg.ttlMs)
 
-    await db.authChallenge.update({
-      where: { id: challenge.id },
+    // Keep cumulative `attempts` intact so resending NEVER triples the OTP brute-force budget!
+    const updated = await db.authChallenge.updateMany({
+      where: {
+        id: challenge.id,
+        consumedAt: null,
+        resendCount: challenge.resendCount,
+      },
       data: {
         otpHash,
-        attempts: 0,
-        resendCount: challenge.resendCount + 1,
+        resendCount: { increment: 1 },
         lastResendAt: new Date(),
         expiresAt,
       },
     })
+
+    if (updated.count !== 1) {
+      throw new AuthError(
+        'The provided verification details are incorrect or expired. Please try again.',
+        'INVALID_VERIFICATION_DETAILS',
+        401,
+      )
+    }
 
     await mailerService.sendAdminOtpEmail({
       to: env.ADMIN_EMAIL,

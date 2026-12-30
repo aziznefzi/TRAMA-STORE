@@ -3,12 +3,14 @@ import AdminLoginGate from '../components/admin/AdminLoginGate'
 import AdminSidebar from '../components/admin/AdminSidebar'
 import AdminTopbar from '../components/admin/AdminTopbar'
 import AdminUtilityModals from '../components/admin/AdminUtilityModals'
+import AnalyticsBreakdown from '../components/admin/AnalyticsBreakdown'
 import AuditLogSection from '../components/admin/AuditLogSection'
 import CouponsSection from '../components/admin/CouponsSection'
 import CustomersTable from '../components/admin/CustomersTable'
 import KpiGrid from '../components/admin/KpiGrid'
 import OrderDetailModal from '../components/admin/OrderDetailModal'
 import OrdersTable from '../components/admin/OrdersTable'
+import ProductEditorModal from '../components/admin/ProductEditorModal'
 import ProductsVariantsGrid from '../components/admin/ProductsVariantsGrid'
 import RevenueChart from '../components/admin/RevenueChart'
 import SettingsSection from '../components/admin/SettingsSection'
@@ -18,7 +20,15 @@ import { useStore } from '../context/StoreContext'
 import { authApi } from '../services/authApi'
 
 export default function AdminDashboardPage() {
-  const { section, period, setPeriod } = useStore()
+  const {
+    section,
+    period,
+    setPeriod,
+    refreshAdminWorkspace,
+    refreshAnalytics,
+    adminFeedback,
+    setAdminFeedback,
+  } = useStore()
   const [authStatus, setAuthStatus] = useState('checking') // 'checking' | 'authenticated' | 'unauthenticated'
 
   useEffect(() => {
@@ -28,13 +38,36 @@ export default function AdminDashboardPage() {
       .then(() => {
         if (active) setAuthStatus('authenticated')
       })
-      .catch(() => {
+      .catch(async (err) => {
+        // If the 15-minute access cookie expired, silently try one rotating refresh before showing login
+        if (err?.status === 401) {
+          try {
+            await authApi.refreshSession()
+            if (active) setAuthStatus('authenticated')
+            return
+          } catch {
+            // Fall through to unauthenticated login gate
+          }
+        }
         if (active) setAuthStatus('unauthenticated')
       })
     return () => {
       active = false
     }
   }, [])
+
+  // Sync live PostgreSQL data once authenticated
+  useEffect(() => {
+    if (authStatus === 'authenticated') {
+      refreshAdminWorkspace(period)
+    }
+  }, [authStatus, refreshAdminWorkspace, period])
+
+  useEffect(() => {
+    if (authStatus === 'authenticated') {
+      refreshAnalytics(period)
+    }
+  }, [authStatus, period, refreshAnalytics])
 
   const handleSignOut = async () => {
     try {
@@ -96,10 +129,31 @@ export default function AdminDashboardPage() {
             )}
           </div>
 
+          {adminFeedback.message && (
+            <div
+              role="status"
+              className={`mb-5 flex items-center justify-between gap-3 border px-4 py-3 text-sm ${
+                adminFeedback.type === 'error'
+                  ? 'border-[#9f2b2b]/40 bg-[#f2e0de] text-[#783d37]'
+                  : 'border-line bg-paper text-ink'
+              }`}
+            >
+              <span>{adminFeedback.message}</span>
+              <button
+                type="button"
+                className="text-xs text-muted underline hover:text-ink"
+                onClick={() => setAdminFeedback({ type: '', message: '' })}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {section === 'Overview' && (
             <>
               <KpiGrid />
               <RevenueChart />
+              <AnalyticsBreakdown />
             </>
           )}
 
@@ -112,6 +166,7 @@ export default function AdminDashboardPage() {
         </main>
       </div>
 
+      <ProductEditorModal />
       <VariantManagerModal />
       <OrderDetailModal />
       <AdminUtilityModals />

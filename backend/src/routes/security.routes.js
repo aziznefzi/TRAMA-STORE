@@ -14,13 +14,17 @@ import {
 export function createSecurityRoutes({
   securityController,
   banGuard,
+  antiSpamGuard,
   deviceGuard,
   requireAdminAuth,
 }) {
   const router = Router()
 
+  // Note: includeAccountScope is false here so an already-authenticated Studio Admin can NEVER
+  // be locked out of revoking bans by an external ACCOUNT cooldown (attacker DEVICE/NETWORK bans still block!)
   router.use(
-    banGuard({ includeAccountScope: true }),
+    banGuard({ includeAccountScope: false }),
+    antiSpamGuard({ isAuthRoute: false }),
     deviceGuard.requireValidDeviceId,
     requireAdminAuth,
   )

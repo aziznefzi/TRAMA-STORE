@@ -1,13 +1,27 @@
+import { useRef } from 'react'
 import { useStore } from '../../context/StoreContext'
-import { UI_CLASSES, findProduct, formatMoney, variantKey } from '../../data/catalog'
+import { UI_CLASSES, formatMoney, variantKey } from '../../data/catalog'
 import AppIcon from '../common/AppIcon'
 import FormField from '../common/FormField'
 import ProductImage from '../common/ProductImage'
 import TramaDialog from '../common/TramaDialog'
 
 export default function CheckoutModal() {
-  const { scene, closeScene, setScene, cart, subtotal, savings, shipping, total, placeOrder } =
-    useStore()
+  const {
+    scene,
+    closeScene,
+    setScene,
+    cart,
+    subtotal,
+    savings,
+    shipping,
+    total,
+    placeOrder,
+    findProductById,
+    checkoutError,
+    checkoutSubmitting,
+  } = useStore()
+  const openedAtRef = useRef(Date.now())
 
   if (scene !== 'checkout') return null
 
@@ -16,11 +30,32 @@ export default function CheckoutModal() {
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          placeOrder(new FormData(e.currentTarget))
+          placeOrder(new FormData(e.currentTarget), Date.now() - openedAtRef.current)
         }}
         className="grid items-start md:grid-cols-[1.2fr_1fr]"
       >
         <div className="space-y-5 p-5 sm:p-8">
+          {/* Hidden honeypot field — invisible to humans, traps automated checkout spam bots */}
+          <div className="sr-only" aria-hidden="true">
+            <label htmlFor="trama-checkout-hp">Website</label>
+            <input
+              id="trama-checkout-hp"
+              name="website"
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              defaultValue=""
+            />
+          </div>
+
+          {checkoutError && (
+            <div
+              role="alert"
+              className="border border-[#9f2b2b]/40 bg-[#f2e0de] px-4 py-3 text-sm text-[#783d37]"
+            >
+              {checkoutError}
+            </div>
+          )}
           <div>
             <p className="text-xs font-semibold tracking-[.17em] text-earth uppercase">
               01 / Delivery
@@ -70,14 +105,16 @@ export default function CheckoutModal() {
           <h3 className="font-serif text-4xl">Order summary</h3>
           <ul className="mt-4 divide-y divide-line">
             {cart.map((item) => {
-              const product = findProduct(item.id)
+              const product = findProductById(item.id)
+              if (!product) return null
               return (
                 <li
                   key={variantKey(product, item.color, item.size)}
                   className="flex items-center gap-3 py-3 text-sm"
                 >
                   <ProductImage
-                    id={product.id}
+                    id={product.slug || product.id}
+                    src={product.imageUrl}
                     alt={product.name}
                     className="h-[62px] w-11 shrink-0 object-cover object-top"
                   />
@@ -114,8 +151,13 @@ export default function CheckoutModal() {
             </div>
           </div>
 
-          <button type="submit" className={`${UI_CLASSES.primary} mt-5 w-full`} disabled={!cart.length}>
-            <AppIcon name="lock" size={16} /> Place Order
+          <button
+            type="submit"
+            className={`${UI_CLASSES.primary} mt-5 w-full`}
+            disabled={!cart.length || checkoutSubmitting}
+          >
+            <AppIcon name="lock" size={16} />
+            {checkoutSubmitting ? 'Placing Order…' : 'Place Order'}
           </button>
           <button
             type="button"

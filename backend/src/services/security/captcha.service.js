@@ -5,6 +5,73 @@ import { CaptchaError } from '../../utils/errors.util.js'
 
 const CAPTCHA_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
+// Vector stroke definitions on a normalized [0..10] x [0..14] grid for every CAPTCHA_ALPHABET char.
+// Rendered exclusively as distorted SVG <path> curves (ZERO plaintext <text> in XML!).
+const VECTOR_GLYPHS = Object.freeze({
+  A: [[[1, 14], [5, 0], [9, 14]], [[2.5, 9], [7.5, 9]]],
+  B: [[[1, 0], [1, 14]], [[1, 0], [7, 0], [9, 2], [9, 5], [7, 7], [1, 7]], [[1, 7], [7.5, 7], [9.5, 9], [9.5, 12], [7.5, 14], [1, 14]]],
+  C: [[[9, 2.5], [7, 0], [3, 0], [1, 3], [1, 11], [3, 14], [7, 14], [9, 11.5]]],
+  D: [[[1, 0], [1, 14]], [[1, 0], [6, 0], [9, 3], [9, 11], [6, 14], [1, 14]]],
+  E: [[[9, 0], [1, 0], [1, 14], [9, 14]], [[1, 7], [7.5, 7]]],
+  F: [[[9, 0], [1, 0], [1, 14]], [[1, 7], [7.5, 7]]],
+  G: [[[9, 2.5], [7, 0], [3, 0], [1, 3], [1, 11], [3, 14], [7.5, 14], [9, 11], [9, 7.5], [5.5, 7.5]]],
+  H: [[[1, 0], [1, 14]], [[9, 0], [9, 14]], [[1, 7], [9, 7]]],
+  J: [[[3, 0], [9, 0]], [[7, 0], [7, 11], [5, 14], [2.5, 14], [1, 11.5]]],
+  K: [[[1, 0], [1, 14]], [[9, 0], [1, 7.5], [9, 14]]],
+  L: [[[1, 0], [1, 14], [9, 14]]],
+  M: [[[1, 14], [1, 0], [5, 8], [9, 0], [9, 14]]],
+  N: [[[1, 14], [1, 0], [9, 14], [9, 0]]],
+  P: [[[1, 14], [1, 0], [7, 0], [9, 2], [9, 5.5], [7, 7.5], [1, 7.5]]],
+  Q: [[[3, 0], [7, 0], [9, 3], [9, 11], [7, 14], [3, 14], [1, 11], [1, 3], [3, 0]], [[5.5, 10], [9.5, 14.5]]],
+  R: [[[1, 14], [1, 0], [7, 0], [9, 2], [9, 5.5], [7, 7.5], [1, 7.5]], [[5.5, 7.5], [9, 14]]],
+  S: [[[9, 2.5], [7, 0], [3, 0], [1, 2], [1, 5], [3, 6.8], [7, 7.5], [9, 9.5], [9, 12], [7, 14], [3, 14], [1, 11.5]]],
+  T: [[[0.5, 0], [9.5, 0]], [[5, 0], [5, 14]]],
+  U: [[[1, 0], [1, 11], [3, 14], [7, 14], [9, 11], [9, 0]]],
+  V: [[[1, 0], [5, 14], [9, 0]]],
+  W: [[[0.5, 0], [2.5, 14], [5, 6], [7.5, 14], [9.5, 0]]],
+  X: [[[1, 0], [9, 14]], [[9, 0], [1, 14]]],
+  Y: [[[1, 0], [5, 7], [9, 0]], [[5, 7], [5, 14]]],
+  Z: [[[1, 0], [9, 0], [1, 14], [9, 14]]],
+  2: [[[1, 3], [3, 0], [7, 0], [9, 2.5], [9, 5.5], [1, 14], [9.5, 14]]],
+  3: [[[1, 2], [3, 0], [7, 0], [9, 2.5], [9, 5], [6.5, 7], [4, 7]], [[6.5, 7], [9, 9], [9, 12], [7, 14], [3, 14], [1, 11.5]]],
+  4: [[[7.5, 14], [7.5, 0], [1, 9.5], [9.5, 9.5]]],
+  5: [[[9, 0], [1.5, 0], [1.5, 6.2], [7, 6.2], [9, 8.5], [9, 12], [7, 14], [3, 14], [1, 11.5]]],
+  6: [[[8.5, 2], [6.5, 0], [3, 0], [1, 3], [1, 11.5], [3, 14], [7, 14], [9, 11.5], [9, 8.5], [7, 6.5], [3, 6.5], [1, 8.5]]],
+  7: [[[1, 0], [9, 0], [3.5, 14]]],
+  8: [[[3, 0], [7, 0], [9, 2.5], [9, 5], [7, 7], [3, 7], [1, 5], [1, 2.5], [3, 0]], [[3, 7], [7, 7], [9, 9], [9, 12], [7, 14], [3, 14], [1, 12], [1, 9], [3, 7]]],
+  9: [[[9, 5.5], [7, 7.5], [3, 7.5], [1, 5.5], [1, 2.5], [3, 0], [7, 0], [9, 2.5], [9, 11], [7, 14], [3, 14], [1.5, 12.5]]],
+})
+
+function jitter(range) {
+  return (crypto.randomInt(-range * 10, range * 10 + 1) / 10)
+}
+
+function buildDistortedGlyphPaths(char, originX, originY, scaleX, scaleY, angleDeg) {
+  const strokes = VECTOR_GLYPHS[char] || VECTOR_GLYPHS.X
+  const rad = (angleDeg * Math.PI) / 180
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  const cx = 5
+  const cy = 7
+
+  const transformPoint = ([px, py]) => {
+    const dx = (px - cx) * scaleX
+    const dy = (py - cy) * scaleY
+    const rx = dx * cos - dy * sin + originX + jitter(0.6)
+    const ry = dx * sin + dy * cos + originY + jitter(0.6)
+    return [rx.toFixed(1), ry.toFixed(1)]
+  }
+
+  return strokes.map((pts) => {
+    const mapped = pts.map(transformPoint)
+    const d = mapped
+      .map(([x, y], i) => (i === 0 ? `M ${x} ${y}` : `L ${x} ${y}`))
+      .join(' ')
+    const strokeWidth = (2.3 + crypto.randomInt(0, 7) / 10).toFixed(1)
+    return `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"/>`
+  })
+}
+
 /**
  * Owned by: trama-auth + trama-security
  *
@@ -41,37 +108,44 @@ export function createCaptchaService({ env, fetchImpl = fetch }) {
   }
 
   function renderDistortedSvg(code) {
-    const width = 220
-    const height = 64
-    const noiseLines = Array.from({ length: 5 }, () => {
-      const x1 = crypto.randomInt(0, 40)
+    const width = 236
+    const height = 68
+    const noiseLines = Array.from({ length: 6 }, () => {
+      const x1 = crypto.randomInt(0, 44)
       const y1 = crypto.randomInt(8, height - 8)
-      const cx = crypto.randomInt(60, 160)
+      const cx = crypto.randomInt(60, 176)
       const cy = crypto.randomInt(4, height - 4)
-      const x2 = crypto.randomInt(width - 40, width)
+      const x2 = crypto.randomInt(width - 44, width)
       const y2 = crypto.randomInt(8, height - 8)
       const opacity = (0.16 + crypto.randomInt(0, 18) / 100).toFixed(2)
       return `<path d="M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}" fill="none" stroke="currentColor" stroke-width="1.2" opacity="${opacity}"/>`
-    }).join('')
+    })
 
-    const noiseDots = Array.from({ length: 24 }, () => {
+    const noiseDots = Array.from({ length: 26 }, () => {
       const cx = crypto.randomInt(6, width - 6)
       const cy = crypto.randomInt(6, height - 6)
       const r = (0.8 + crypto.randomInt(0, 10) / 10).toFixed(1)
       return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="currentColor" opacity="0.22"/>`
-    }).join('')
+    })
 
-    const glyphs = [...code]
-      .map((char, idx) => {
-        const x = 22 + idx * 31 + crypto.randomInt(-3, 4)
-        const y = 41 + crypto.randomInt(-5, 6)
-        const rotate = crypto.randomInt(-18, 19)
-        const fontSize = 26 + crypto.randomInt(-2, 4)
-        return `<text x="${x}" y="${y}" font-family="Georgia, 'Cormorant Garamond', serif" font-size="${fontSize}" font-weight="600" fill="currentColor" transform="rotate(${rotate} ${x} ${y})">${char}</text>`
-      })
-      .join('')
+    // Render each glyph strictly as distorted vector <path> strokes (zero plaintext <text> in XML!)
+    const glyphPaths = [...code].flatMap((char, idx) => {
+      const originX = 28 + idx * 35 + crypto.randomInt(-3, 4)
+      const originY = 34 + crypto.randomInt(-5, 6)
+      const scaleX = 1.85 + crypto.randomInt(-2, 3) / 10
+      const scaleY = 2.0 + crypto.randomInt(-2, 3) / 10
+      const angleDeg = crypto.randomInt(-16, 17)
+      return buildDistortedGlyphPaths(char, originX, originY, scaleX, scaleY, angleDeg)
+    })
 
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Security verification code">${noiseLines}${noiseDots}${glyphs}</svg>`
+    // Shuffle DOM order of all paths/dots so XML element order leaks zero character ordering
+    const elements = [...noiseLines, ...noiseDots, ...glyphPaths]
+    for (let i = elements.length - 1; i > 0; i -= 1) {
+      const j = crypto.randomInt(0, i + 1)
+      ;[elements[i], elements[j]] = [elements[j], elements[i]]
+    }
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Security verification challenge">${elements.join('')}</svg>`
   }
 
   function signPayload(payloadObject) {

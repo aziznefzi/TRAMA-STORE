@@ -16,7 +16,7 @@ export default function CouponsSection() {
             type="button"
             className={UI_CLASSES.outline}
             aria-pressed={couponOn}
-            onClick={toggleCoupon}
+            onClick={() => toggleCoupon('ATELIER10')}
           >
             {couponOn ? 'Deactivate coupon' : 'Activate coupon'}
           </button>

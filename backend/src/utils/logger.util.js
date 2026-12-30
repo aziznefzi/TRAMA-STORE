@@ -16,6 +16,17 @@ const REDACTED_KEYS = new Set([
   'apikey',
 ])
 
+const REDACTED_KEY_PATTERN = /(password|secret|token|cookie|apikey|api_key|authorization|deviceid|x-device-id)/i
+
+function isSensitiveKey(key) {
+  const lower = key.toLowerCase()
+  // Allow explicit local development OTP preview key ONLY when NODE_ENV=development
+  if (lower === 'otpcodeforlocaldevonly' && process.env.NODE_ENV === 'development') {
+    return false
+  }
+  return REDACTED_KEYS.has(lower) || REDACTED_KEY_PATTERN.test(lower)
+}
+
 function sanitizeValue(value, depth = 0) {
   if (depth > 4) return '[TRUNCATED]'
   if (value === null || value === undefined) return value
@@ -24,7 +35,7 @@ function sanitizeValue(value, depth = 0) {
 
   const clean = {}
   for (const [key, val] of Object.entries(value)) {
-    if (REDACTED_KEYS.has(key.toLowerCase())) {
+    if (isSensitiveKey(key)) {
       clean[key] = '[REDACTED]'
     } else {
       clean[key] = sanitizeValue(val, depth + 1)

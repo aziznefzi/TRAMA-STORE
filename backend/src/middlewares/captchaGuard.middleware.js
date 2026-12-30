@@ -39,12 +39,13 @@ export function createCaptchaGuard({ captchaService, banService, auditService })
 
       if (err.botSuspected) {
         try {
+          // Ban ONLY the attacker's DEVICE + NETWORK — never lock the global Admin ACCOUNT!
           const ban = await banService.recordViolation({
             severity: 'SEVERE',
             reason: 'Automated bot-speed captcha submission detected',
             deviceHash: ctx?.deviceHash || null,
             networkHash: ctx?.networkHash || null,
-            accountHash: ctx?.adminAccountHash || null,
+            accountHash: null,
             signals: ['BOT_SPEED_CAPTCHA'],
             requestId: req.requestId,
           })

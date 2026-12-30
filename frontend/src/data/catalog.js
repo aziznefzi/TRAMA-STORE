@@ -58,7 +58,9 @@ export const PRODUCTS = [
 
 export const NAV_GROUPS = ['New Arrivals', 'Men', 'Women', 'Collections']
 
-export const PRODUCT_TYPES = ['Tailoring', 'Knitwear', 'Dresses', 'Outerwear']
+export const PRODUCT_TYPES = ['Tailoring', 'Knitwear', 'Dresses', 'Outerwear', 'Accessories']
+
+export const PRODUCT_CATEGORIES = ['Women', 'Men', 'Unisex']
 
 export const ADMIN_SECTIONS = [
   ['Overview', 'grid'],
@@ -70,7 +72,15 @@ export const ADMIN_SECTIONS = [
   ['Settings', 'settings'],
 ]
 
-export const ORDER_STATUSES = ['Pending', 'Shipped', 'Delivered', 'Cancelled']
+export const ORDER_STATUSES = ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']
+
+export const ORDER_STATUS_TO_API = {
+  Pending: 'PENDING',
+  Confirmed: 'CONFIRMED',
+  Shipped: 'SHIPPED',
+  Delivered: 'DELIVERED',
+  Cancelled: 'CANCELLED',
+}
 
 export const UI_CLASSES = {
   primary:

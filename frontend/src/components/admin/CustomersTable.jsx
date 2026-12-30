@@ -11,11 +11,12 @@ export default function CustomersTable() {
   return (
     <section className="overflow-x-auto border border-line bg-paper">
       <table className="w-full min-w-[510px] text-left text-sm">
-        <TableHead cols={['Customer', 'Email', 'Orders']} />
+        <TableHead cols={['Customer', 'Phone', 'Email', 'Orders']} />
         <tbody>
           {customers.map((customer) => (
             <tr key={customer.email} className="border-t border-line">
-              <td className="p-5">{customer.customer}</td>
+              <td className="p-5 font-medium">{customer.customer}</td>
+              <td className="p-5 text-muted">{customer.phone || customer.delivery?.phone || '—'}</td>
               <td className="p-5 text-muted">{customer.email}</td>
               <td className="p-5">
                 {orders.filter((order) => order.email === customer.email).length}

@@ -2,35 +2,40 @@ import { useStore } from '../../context/StoreContext'
 import { formatMoney } from '../../data/catalog'
 
 export default function RevenueChart() {
-  const { periodOrders, period, metric, setMetric } = useStore()
+  const { periodOrders, period, metric, setMetric, analytics } = useStore()
 
-  const buckets = Array.from({ length: 7 }, (_, i) => {
-    const since = ((period - 1) * (6 - i)) / 6
-    const from = new Date()
-    from.setHours(0, 0, 0, 0)
-    from.setDate(from.getDate() - Math.round(since))
+  const buckets = analytics?.timeline?.length
+    ? analytics.timeline.map((b) => ({
+        date: b.date,
+        value: metric === 'Revenue' ? b.revenue : b.orders,
+      }))
+    : Array.from({ length: 7 }, (_, i) => {
+        const since = ((period - 1) * (6 - i)) / 6
+        const from = new Date()
+        from.setHours(0, 0, 0, 0)
+        from.setDate(from.getDate() - Math.round(since))
 
-    const to = new Date(from)
-    to.setDate(
-      to.getDate() +
-        (i === 6 ? 1 : Math.round(since) - Math.round(((period - 1) * (5 - i)) / 6)),
-    )
+        const to = new Date(from)
+        to.setDate(
+          to.getDate() +
+            (i === 6 ? 1 : Math.round(since) - Math.round(((period - 1) * (5 - i)) / 6)),
+        )
 
-    const bucketOrders = periodOrders.filter((order) => {
-      const time = new Date(order.date)
-      return time >= from && time < to
-    })
+        const bucketOrders = periodOrders.filter((order) => {
+          const time = new Date(order.date)
+          return time >= from && time < to
+        })
 
-    const value =
-      metric === 'Revenue'
-        ? bucketOrders.reduce((sum, o) => sum + (o.status === 'Cancelled' ? 0 : o.total), 0)
-        : bucketOrders.length
+        const value =
+          metric === 'Revenue'
+            ? bucketOrders.reduce((sum, o) => sum + (o.status === 'Cancelled' ? 0 : o.total), 0)
+            : bucketOrders.length
 
-    return {
-      date: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(from),
-      value,
-    }
-  })
+        return {
+          date: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(from),
+          value,
+        }
+      })
 
   const maxValue = Math.max(...buckets.map((b) => b.value))
   const step =

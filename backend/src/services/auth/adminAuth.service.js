@@ -14,6 +14,16 @@ function maskEmail(email) {
   return `${local.slice(0, 2)}${'*'.repeat(Math.min(6, local.length - 2))}@${domain}`
 }
 
+function parseTtlToMs(ttlString, fallbackMs = 15 * 60 * 1000) {
+  const raw = String(ttlString || '').trim().toLowerCase()
+  const match = raw.match(/^(\d+)(ms|s|m|h|d)?$/)
+  if (!match) return fallbackMs
+  const value = Number(match[1])
+  const unit = match[2] || 's'
+  const multipliers = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }
+  return Math.max(60_000, value * (multipliers[unit] || 1000))
+}
+
 /**
  * Owned by: trama-auth
  *
@@ -25,19 +35,30 @@ function maskEmail(email) {
  */
 export function createAdminAuthService({ db, env, otpService, banService, auditService }) {
   const { cookies, ban: banCfg } = SECURITY_CONFIG
-  const failedAttemptsMap = new Map() // accountHash -> number[] timestamps
+  const accessCookieMaxAgeMs = parseTtlToMs(env.JWT_ACCESS_TTL, 15 * 60 * 1000)
+  const failedAttemptsMap = new Map() // key (device/network) -> number[] timestamps
 
-  function trackFailedCredentialAttempt(accountHash) {
+  const MAX_FAILED_ATTEMPT_KEYS = 5_000
+
+  function getCredentialFailureKey(deviceContext) {
+    return deviceContext.deviceHash || deviceContext.networkHash || deviceContext.adminAccountHash
+  }
+
+  function trackFailedCredentialAttempt(key) {
     const now = Date.now()
     const cutoff = now - banCfg.failedLoginWindowMs
-    const list = (failedAttemptsMap.get(accountHash) || []).filter((ts) => ts >= cutoff)
+    const list = (failedAttemptsMap.get(key) || []).filter((ts) => ts >= cutoff)
     list.push(now)
-    failedAttemptsMap.set(accountHash, list)
+    if (!failedAttemptsMap.has(key) && failedAttemptsMap.size >= MAX_FAILED_ATTEMPT_KEYS) {
+      const oldestKey = failedAttemptsMap.keys().next().value
+      if (oldestKey !== undefined) failedAttemptsMap.delete(oldestKey)
+    }
+    failedAttemptsMap.set(key, list)
     return list.length
   }
 
-  function clearFailedAttempts(accountHash) {
-    failedAttemptsMap.delete(accountHash)
+  function clearFailedAttempts(key) {
+    failedAttemptsMap.delete(key)
   }
 
   function hashRefreshToken(token) {
@@ -64,7 +85,12 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
         type: 'access',
       },
       env.JWT_ACCESS_SECRET,
-      { expiresIn: env.JWT_ACCESS_TTL, issuer: 'trama-auth', audience: 'trama-studio' },
+      {
+        algorithm: 'HS256',
+        expiresIn: env.JWT_ACCESS_TTL,
+        issuer: 'trama-auth',
+        audience: 'trama-studio',
+      },
     )
 
     const refreshToken = jwt.sign(
@@ -79,6 +105,7 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
       },
       env.JWT_REFRESH_SECRET,
       {
+        algorithm: 'HS256',
         expiresIn: `${env.JWT_REFRESH_TTL_DAYS}d`,
         issuer: 'trama-auth',
         audience: 'trama-studio',
@@ -130,7 +157,7 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
       sessionId: session.id,
       accessToken,
       refreshToken,
-      accessCookieOptions: getCookieOptions(15 * 60 * 1000),
+      accessCookieOptions: getCookieOptions(accessCookieMaxAgeMs),
       refreshCookieOptions: getCookieOptions(refreshTtlMs),
     }
   }
@@ -146,8 +173,10 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
     // ALWAYS run scrypt verification even if email doesn't match (prevents timing oracle)
     const passwordMatches = await verifyPassword(password, env.ADMIN_PASSWORD_HASH)
 
+    const failureKey = getCredentialFailureKey(deviceContext)
+
     if (!emailMatches || !passwordMatches) {
-      const failCount = trackFailedCredentialAttempt(deviceContext.adminAccountHash)
+      const failCount = trackFailedCredentialAttempt(failureKey)
 
       await auditService.record({
         eventType: 'ADMIN_LOGIN_FAILED',
@@ -159,7 +188,8 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
       })
 
       if (failCount >= banCfg.failedLoginNormalStrikeThreshold) {
-        clearFailedAttempts(deviceContext.adminAccountHash)
+        clearFailedAttempts(failureKey)
+        // Temporary ACCOUNT cooldown only (10m -> 20m -> 30m, NEVER permanent!)
         const ban = await banService.recordViolation({
           severity: 'NORMAL',
           reason: 'Repeated invalid Admin login credentials',
@@ -179,7 +209,7 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
       )
     }
 
-    clearFailedAttempts(deviceContext.adminAccountHash)
+    clearFailedAttempts(failureKey)
 
     const challenge = await otpService.issueChallenge({
       deviceHash: deviceContext.deviceHash,
@@ -230,6 +260,7 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
     let payload
     try {
       payload = jwt.verify(accessToken, env.JWT_ACCESS_SECRET, {
+        algorithms: ['HS256'],
         issuer: 'trama-auth',
         audience: 'trama-studio',
       })
@@ -283,6 +314,7 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
     let payload
     try {
       payload = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET, {
+        algorithms: ['HS256'],
         issuer: 'trama-auth',
         audience: 'trama-studio',
       })
@@ -298,14 +330,27 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
       throw new AuthError('Refresh token device binding mismatch.', 'DEVICE_MISMATCH', 403)
     }
 
+    const now = new Date()
     const tokenHash = hashRefreshToken(refreshToken)
     const session = await db.adminSession.findUnique({ where: { id: payload.sid } })
 
+    // If the Admin cleanly logged out and a second stale tab tries to refresh the exact last token,
+    // reject cleanly with 401 WITHOUT falsely issuing a SEVERE ban!
+    if (
+      session &&
+      session.revokedAt &&
+      session.refreshTokenHash === tokenHash &&
+      (session.revokeReason === 'Admin logged out' ||
+        session.revokeReason === 'Admin logged out all sessions')
+    ) {
+      throw new AuthError('Session has been signed out. Please sign in again.', 'SESSION_REVOKED')
+    }
+
     if (!session || session.revokedAt || session.refreshTokenHash !== tokenHash) {
-      // Refresh token replay / theft detected -> revoke entire token family!
+      // Refresh token replay / theft detected -> revoke entire token family + ban attacker DEVICE + NETWORK ONLY!
       await db.adminSession.updateMany({
         where: { familyId: payload.fid, revokedAt: null },
-        data: { revokedAt: new Date(), revokeReason: 'Refresh token reuse detected' },
+        data: { revokedAt: now, revokeReason: 'Refresh token reuse detected' },
       })
 
       await auditService.record({
@@ -322,14 +367,14 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
         reason: 'Revoked or replayed Admin refresh token detected',
         deviceHash: deviceContext.deviceHash,
         networkHash: deviceContext.networkHash,
-        accountHash: deviceContext.adminAccountHash,
+        accountHash: null,
         signals: ['REFRESH_TOKEN_REPLAY'],
         requestId,
       })
       throw banService.buildBanError(ban)
     }
 
-    if (new Date(session.expiresAt) <= new Date()) {
+    if (new Date(session.expiresAt) <= now) {
       throw new AuthError('Refresh session expired. Please sign in again.', 'SESSION_EXPIRED')
     }
 
@@ -341,20 +386,39 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
       deviceHash: deviceContext.deviceHash,
     })
 
-    await db.adminSession.update({
-      where: { id: session.id },
+    // Atomic compare-and-swap rotation prevents concurrent TOCTOU refresh races!
+    const swapResult = await db.adminSession.updateMany({
+      where: {
+        id: session.id,
+        revokedAt: null,
+        refreshTokenHash: tokenHash,
+        expiresAt: { gt: now },
+      },
       data: {
         refreshTokenHash: hashRefreshToken(rotated.refreshToken),
         expiresAt: nextExpiresAt,
-        lastSeenAt: new Date(),
+        lastSeenAt: now,
       },
+    })
+
+    if (swapResult.count !== 1) {
+      throw new AuthError('Session token was already rotated. Please sign in again.', 'SESSION_REVOKED')
+    }
+
+    await auditService.record({
+      eventType: 'ADMIN_SESSION_REFRESHED',
+      severity: 'INFO',
+      deviceHash: deviceContext.deviceHash,
+      networkHash: deviceContext.networkHash,
+      requestId,
+      metadata: { sessionId: session.id },
     })
 
     return {
       sessionId: session.id,
       accessToken: rotated.accessToken,
       refreshToken: rotated.refreshToken,
-      accessCookieOptions: getCookieOptions(15 * 60 * 1000),
+      accessCookieOptions: getCookieOptions(accessCookieMaxAgeMs),
       refreshCookieOptions: getCookieOptions(refreshTtlMs),
     }
   }
@@ -390,12 +454,43 @@ export function createAdminAuthService({ db, env, otpService, banService, auditS
     }
   }
 
+  async function logoutAllSessions({ sessionId, deviceContext, requestId }) {
+    const result = await db.adminSession.updateMany({
+      where: { revokedAt: null },
+      data: { revokedAt: new Date(), revokeReason: 'Admin logged out all sessions' },
+    })
+
+    await auditService.record({
+      eventType: 'ADMIN_LOGOUT_ALL',
+      severity: 'WARN',
+      deviceHash: deviceContext.deviceHash,
+      networkHash: deviceContext.networkHash,
+      requestId,
+      metadata: { initiatedBySessionId: sessionId, revokedCount: result.count },
+    })
+
+    return {
+      revokedCount: result.count,
+      clearCookieOptions: {
+        httpOnly: true,
+        secure: env.COOKIE_SECURE_EFFECTIVE,
+        sameSite: 'strict',
+        path: '/api/v1',
+      },
+      cookieNames: {
+        access: cookies.accessName,
+        refresh: cookies.refreshName,
+      },
+    }
+  }
+
   return Object.freeze({
     initiateLogin,
     completeLoginWithOtp,
     verifyAccessSession,
     refreshSession,
     logoutSession,
+    logoutAllSessions,
     getCookieClearOptions: () => ({
       httpOnly: true,
       secure: env.COOKIE_SECURE_EFFECTIVE,

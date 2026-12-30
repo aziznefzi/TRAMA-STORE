@@ -94,4 +94,9 @@ export const authApi = Object.freeze({
     request('/auth/logout', {
       method: 'POST',
     }),
+
+  logoutAll: () =>
+    request('/auth/logout-all', {
+      method: 'POST',
+    }),
 })

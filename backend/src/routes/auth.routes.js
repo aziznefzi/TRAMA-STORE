@@ -63,20 +63,28 @@ export function createAuthRoutes({
     authController.verifyOtp,
   )
 
-  // Controlled OTP Resend (45s cooldown, max 2 resends, device-bound)
+  // Controlled OTP Resend (45s cooldown, max 2 resends, device-bound, zero-oracle validation)
   router.post(
     '/resend-otp',
     banGuard({ includeAccountScope: true }),
     antiSpamGuard({ isAuthRoute: true }),
     deviceGuard.requireValidDeviceId,
-    validateRequest({ body: resendOtpBodySchema }),
+    validateRequest({
+      body: resendOtpBodySchema,
+      genericErrorMessage:
+        'The provided verification details are incorrect or expired. Please try again.',
+      genericStatusCode: 401,
+      genericErrorCode: 'INVALID_VERIFICATION_DETAILS',
+    }),
     authController.resendOtp,
   )
 
   // Rotating Refresh Token Session Renewal (with replay detection)
+  // Uses includeAccountScope: false so an authenticated Admin with a valid session cookie is not
+  // disrupted by an external temporary ACCOUNT cooldown on the login form.
   router.post(
     '/refresh',
-    banGuard({ includeAccountScope: true }),
+    banGuard({ includeAccountScope: false }),
     antiSpamGuard({ isAuthRoute: true }),
     deviceGuard.requireValidDeviceId,
     authController.refresh,
@@ -85,7 +93,8 @@ export function createAuthRoutes({
   // Current Authenticated Admin Session Probe
   router.get(
     '/me',
-    banGuard({ includeAccountScope: true }),
+    banGuard({ includeAccountScope: false }),
+    antiSpamGuard({ isAuthRoute: false }),
     deviceGuard.requireValidDeviceId,
     requireAdminAuth,
     authController.me,
@@ -94,9 +103,21 @@ export function createAuthRoutes({
   // Session Revocation & Cookie Clear
   router.post(
     '/logout',
+    banGuard({ includeAccountScope: false }),
+    antiSpamGuard({ isAuthRoute: false }),
     deviceGuard.requireValidDeviceId,
     requireAdminAuth,
     authController.logout,
+  )
+
+  // Emergency Global Session Revocation (revokes ALL active Admin sessions across all devices)
+  router.post(
+    '/logout-all',
+    banGuard({ includeAccountScope: false }),
+    antiSpamGuard({ isAuthRoute: false }),
+    deviceGuard.requireValidDeviceId,
+    requireAdminAuth,
+    authController.logoutAll,
   )
 
   return router

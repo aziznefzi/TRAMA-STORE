@@ -34,7 +34,8 @@ function QuickViewContent({ product, initialColor, onClose, onAdd, getStock, car
       <div className="grid md:grid-cols-[1fr_1fr]">
         <div className="relative overflow-hidden bg-panel">
           <ProductImage
-            id={product.id}
+            id={product.slug || product.id}
+            src={product.imageUrl}
             alt={`${product.name}, ${zoom ? 'fabric detail' : 'studio look'}`}
             className={`max-h-[570px] min-h-64 w-full object-cover object-top transition-transform duration-500 ${
               zoom ? 'scale-[1.55]' : ''

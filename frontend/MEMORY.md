@@ -49,12 +49,13 @@
 
 ### Studio Admin (`frontend/src/pages/AdminDashboardPage.jsx` + `src/components/admin/`)
 - `AdminLoginGate.jsx` — Quiet-luxury Admin-Only 2FA Sign-In gate (Step 1: `.env` credentials + hidden honeypot + Layer 1 SVG/Turnstile Captcha + progressive ban countdown; Step 2: 6-digit Resend Email OTP verification).
-- `AdminSidebar.jsx`, `AdminTopbar.jsx`, `KpiGrid.jsx`, `RevenueChart.jsx`, `OrdersTable.jsx`, `ProductsVariantsGrid.jsx`, `CustomersTable.jsx`, `CouponsSection.jsx`, `AuditLogSection.jsx`, `SettingsSection.jsx`
-- Interactive Modals: `VariantManagerModal.jsx`, `OrderDetailModal.jsx`, `AdminUtilityModals.jsx`
+- `AdminSidebar.jsx`, `AdminTopbar.jsx`, `KpiGrid.jsx`, `RevenueChart.jsx`, `AnalyticsBreakdown.jsx`, `OrdersTable.jsx`, `ProductsVariantsGrid.jsx`, `CustomersTable.jsx`, `CouponsSection.jsx`, `AuditLogSection.jsx`, `SettingsSection.jsx`
+- Interactive Modals: `ProductEditorModal.jsx` (Add/Edit Product with dual Device Upload OR HTTPS Image URL), `VariantManagerModal.jsx`, `OrderDetailModal.jsx` (full product/price/customer/phone details + Accept/Status/Delete), `AdminUtilityModals.jsx`
 
 ### Security Utilities & API (`frontend/src/utils/` & `frontend/src/services/`)
-- `utils/deviceId.js` — Stateless, deterministic `generateDeviceId()` computing a 64-hex SHA-256 fingerprint on demand from hardware/OS/WebGL/Canvas signals (**ZERO `localStorage`/`sessionStorage`/cookie storage**).
+- `utils/deviceId.js` — Stateless, deterministic `generateDeviceId()` (`trama-fp-v2`, omits `devicePixelRatio`/screen dimensions and auto-detects Canvas randomization in Brave/Firefox RFP; **ZERO browser storage**).
 - `services/authApi.js` — Auth & security API client (`credentials: 'include'`, attaches fresh `X-Device-Id`, `X-Client-Dwell-Ms`, and `X-Requested-With: TRAMA-Studio`).
+- `services/storeApi.js` — Live Phase 2 commerce API client (Products CRUD, binary Image Upload, Guest Checkout, Admin Order Accept/Status/Delete, Analytics Overview, Coupons, Audit Logs).
 
 ### Assets
 - **Brand Logos (`frontend/src/image/`):** `Logo.Light.png`, `Logo-Dark.png` (originals, 2048×2048), plus `logo-light-trimmed.png` (32 KB, 480×116) & `logo-dark-trimmed.png` (23 KB, 480×116) used in production.
@@ -95,6 +96,12 @@
   - Fixed `AdminLoginGate.jsx` error persistence: `loadCaptcha({ clearError: false })` preserves visible muted-crimson generic auth error alert while silently refreshing Captcha after failed attempts.
   - Hardened Cloudflare Turnstile React 19 StrictMode lifecycle in `AdminLoginGate.jsx` with proper unmount cleanup, ready/error status indicator, and submit gate until `turnstileToken` is issued.
   - Added `LogoutOutlined`, `RefreshOutlined`, and `ShieldOutlined` icons to `AppIcon.jsx`.
+- **2026-12-30 — Phase 2 Full Backend Integration (Orders, Analytics, Product CRUD + Dual Image Upload/URL):**
+  - Added `src/services/storeApi.js` and upgraded `StoreContext.jsx` to sync live Products, Orders, Analytics, Coupons, and Security Audit Logs from the backend APIs (with honeypot + dwell-time telemetry on guest checkout).
+  - Upgraded `OrdersTable.jsx` and `OrderDetailModal.jsx` to show full product names, unit prices, customer name & phone, plus direct **Accept** (`POST /orders/:id/accept`) and **Delete** (`DELETE /orders/:id` with 2-click confirmation) controls.
+  - Added `AnalyticsBreakdown.jsx` (Order Status Breakdown, Top Performing Pieces, and Live Security Shield telemetry) paired with API-driven `KpiGrid.jsx` and `RevenueChart.jsx`.
+  - Added `ProductEditorModal.jsx` & upgraded `ProductsVariantsGrid.jsx` for full Product Add / Edit / Delete + Variant Stock sync, featuring a dual **Upload from Device** (magic-byte verified binary upload) OR **Image URL** selector with live `aspect-[4/5]` preview.
+  - Stabilized `deviceId.js` (`trama-fp-v2`), added silent refresh in `AdminDashboardPage.jsx`, and added `frontend/vercel.json` security headers (CSP + `X-Frame-Options: DENY`).
 
 ---
 

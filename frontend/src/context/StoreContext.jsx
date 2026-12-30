@@ -1,37 +1,66 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
-  PRODUCTS,
+  ORDER_STATUS_TO_API,
+  PRODUCTS as FALLBACK_PRODUCTS,
   SIZES,
-  createInitialOrders,
   dayOffset,
-  findProduct,
   formatMoney,
   isSameCartItem,
   variantKey,
 } from '../data/catalog'
+import { storeApi } from '../services/storeApi'
 
 const StoreContext = createContext(null)
 
+function normalizeFallbackProducts() {
+  return FALLBACK_PRODUCTS.map((p) => {
+    const variants = p.colors.flatMap((color, colorIdx) =>
+      SIZES.map((size, sizeIdx) => ({
+        id: `${p.id}-${color}-${size}`,
+        color,
+        size,
+        sku: `TR-${p.id.slice(0, 3)}-${color.slice(0, 3)}-${size}`.toUpperCase(),
+        stock: Math.max(0, (p.stock[sizeIdx] ?? 0) - colorIdx),
+      })),
+    )
+    return {
+      ...p,
+      slug: p.id,
+      imageUrl: `/trama/${p.id}.webp`,
+      totalStock: variants.reduce((s, v) => s + v.stock, 0),
+      variants,
+    }
+  })
+}
+
 export function StoreProvider({ children }) {
-  const [initialOrders] = useState(createInitialOrders)
   const [admin, setAdmin] = useState(() => window.location.hash === '#studio')
   const [section, setSection] = useState('Overview')
   const [collapsed, setCollapsed] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
 
+  // Live backend-backed catalog, orders, analytics, coupons & audit trail
+  const [products, setProducts] = useState(normalizeFallbackProducts)
+  const [productsLoadedFromApi, setProductsLoadedFromApi] = useState(false)
   const [cart, setCart] = useState([])
-  const [orders, setOrders] = useState(initialOrders)
-  const [inventory, setInventory] = useState({})
-  const [audit, setAudit] = useState(() => [{ text: 'Studio workspace opened', date: dayOffset(0) }])
+  const [orders, setOrders] = useState([])
+  const [analytics, setAnalytics] = useState(null)
+  const [audit, setAudit] = useState([])
+  const [adminLoading, setAdminLoading] = useState(false)
+  const [adminFeedback, setAdminFeedback] = useState({ type: '', message: '' })
+  const [checkoutError, setCheckoutError] = useState('')
+  const [checkoutSubmitting, setCheckoutSubmitting] = useState(false)
 
   const [couponOn, setCouponOn] = useState(true)
+  const [coupons, setCoupons] = useState([{ code: 'ATELIER10', discountPercent: 10, isActive: true }])
   const [promo, setPromo] = useState('')
-  const [discount, setDiscount] = useState(false)
+  const [appliedCoupon, setAppliedCoupon] = useState(null) // { code, discountPercent }
   const [promoMessage, setPromoMessage] = useState('')
 
   const [scene, setScene] = useState('')
   const [quickProduct, setQuickProduct] = useState(null)
   const [variantProduct, setVariantProduct] = useState(null)
+  const [editingProduct, setEditingProduct] = useState(null) // null | { mode: 'create' } | { mode: 'edit', product }
   const [orderDetail, setOrderDetail] = useState(null)
   const [confirmedOrderId, setConfirmedOrderId] = useState('')
 
@@ -50,6 +79,81 @@ export function StoreProvider({ children }) {
   const [metric, setMetric] = useState('Revenue')
   const [studioName, setStudioName] = useState('Studio Admin')
 
+  const showAdminFeedback = useCallback((type, message) => {
+    setAdminFeedback({ type, message })
+  }, [])
+
+  const refreshProducts = useCallback(async () => {
+    try {
+      const data = await storeApi.listProducts()
+      if (Array.isArray(data?.products)) {
+        setProducts(data.products)
+        setProductsLoadedFromApi(true)
+      }
+    } catch {
+      // Keep current/fallback catalog when offline
+    }
+  }, [])
+
+  const refreshAnalytics = useCallback(async (days = period) => {
+    try {
+      const data = await storeApi.getAnalyticsOverview(days)
+      setAnalytics(data)
+    } catch {
+      // Ignore if unauthenticated
+    }
+  }, [period])
+
+  const refreshAdminWorkspace = useCallback(
+    async (days = period) => {
+      setAdminLoading(true)
+      try {
+        const [productsRes, ordersRes, analyticsRes, couponsRes, logsRes] = await Promise.all([
+          storeApi.listProducts(),
+          storeApi.listOrders(),
+          storeApi.getAnalyticsOverview(days),
+          storeApi.listCoupons(),
+          storeApi.listAuditLogs(50),
+        ])
+
+        if (Array.isArray(productsRes?.products)) {
+          setProducts(productsRes.products)
+          setProductsLoadedFromApi(true)
+        }
+        if (Array.isArray(ordersRes?.orders)) {
+          setOrders(ordersRes.orders)
+        }
+        if (analyticsRes) {
+          setAnalytics(analyticsRes)
+        }
+        if (Array.isArray(couponsRes?.coupons)) {
+          setCoupons(couponsRes.coupons)
+          const atelier = couponsRes.coupons.find((c) => c.code === 'ATELIER10')
+          if (atelier) setCouponOn(Boolean(atelier.isActive))
+        }
+        if (Array.isArray(logsRes?.logs)) {
+          setAudit(
+            logsRes.logs.map((entry) => ({
+              id: entry.id,
+              text: `${entry.eventType}${entry.metadata?.orderNumber ? ` · #${entry.metadata.orderNumber}` : entry.metadata?.name ? ` · ${entry.metadata.name}` : ''}`,
+              severity: entry.severity,
+              date: entry.createdAt,
+            })),
+          )
+        }
+      } catch (err) {
+        showAdminFeedback('error', err.message || 'Could not sync workspace data from backend.')
+      } finally {
+        setAdminLoading(false)
+      }
+    },
+    [period, showAdminFeedback],
+  )
+
+  useEffect(() => {
+    refreshProducts()
+  }, [refreshProducts])
+
   useEffect(() => {
     const onHash = () => {
       setAdmin(window.location.hash === '#studio')
@@ -59,7 +163,10 @@ export function StoreProvider({ children }) {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  const closeScene = useCallback(() => setScene(''), [])
+  const closeScene = useCallback(() => {
+    setScene('')
+    setCheckoutError('')
+  }, [])
 
   const switchView = useCallback((nextAdmin) => {
     setScene('')
@@ -73,33 +180,29 @@ export function StoreProvider({ children }) {
     window.scrollTo(0, 0)
   }, [])
 
-  const logAction = useCallback((text) => {
-    setAudit((prev) => [{ text, date: dayOffset(0) }, ...prev])
-  }, [])
-
-  const getStock = useCallback(
-    (product, color, size) => {
-      const key = variantKey(product, color, size)
-      if (inventory[key] !== undefined) return inventory[key]
-      const base = product.stock[SIZES.indexOf(size)] ?? 0
-      return Math.max(0, base - product.colors.indexOf(color))
-    },
-    [inventory],
+  const findProductById = useCallback(
+    (id) => products.find((p) => p.id === id || p.slug === id) || null,
+    [products],
   )
+
+  const getStock = useCallback((product, color, size) => {
+    if (!product) return 0
+    const found = (product.variants || []).find((v) => v.color === color && v.size === size)
+    return found ? found.stock : 0
+  }, [])
 
   const variants = useMemo(
     () =>
-      PRODUCTS.flatMap((product) =>
-        product.colors.flatMap((color) =>
-          SIZES.map((size) => ({
-            p: product,
-            c: color,
-            s: size,
-            count: getStock(product, color, size),
-          })),
-        ),
+      products.flatMap((product) =>
+        (product.variants || []).map((v) => ({
+          p: product,
+          c: v.color,
+          s: v.size,
+          sku: v.sku,
+          count: v.stock,
+        })),
       ),
-    [getStock],
+    [products],
   )
 
   const lowStockVariants = useMemo(
@@ -109,12 +212,17 @@ export function StoreProvider({ children }) {
 
   const cartCount = useMemo(() => cart.reduce((sum, item) => sum + item.qty, 0), [cart])
   const subtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + findProduct(item.id).price * item.qty, 0),
-    [cart],
+    () =>
+      cart.reduce((sum, item) => {
+        const product = findProductById(item.id)
+        return sum + (product ? product.price * item.qty : 0)
+      }, 0),
+    [cart, findProductById],
   )
-  const savings = discount && couponOn ? subtotal * 0.1 : 0
+  const discount = Boolean(appliedCoupon)
+  const savings = appliedCoupon ? subtotal * (appliedCoupon.discountPercent / 100) : 0
   const shipping = subtotal >= 200 || !subtotal ? 0 : 12
-  const total = subtotal - savings + shipping
+  const total = Math.max(0, subtotal - savings + shipping)
 
   const scrollCatalog = useCallback(() => {
     requestAnimationFrame(() => {
@@ -144,20 +252,24 @@ export function StoreProvider({ children }) {
   }, [])
 
   const visibleProducts = useMemo(() => {
-    return PRODUCTS.filter(
-      (p) =>
-        (!['Women', 'Men'].includes(group) || p.category === group) &&
-        (!category || p.type === category) &&
-        (!price || (price === 'under' ? p.price < 200 : p.price >= 200)) &&
-        (!filterColor || p.colors.includes(filterColor)) &&
-        (!filterSize ||
-          (filterColor ? [filterColor] : p.colors).some((c) => getStock(p, c, filterSize) > 0)) &&
-        (!query ||
-          `${p.name} ${p.type} ${p.category} ${p.colors.join(' ')}`
-            .toLowerCase()
-            .includes(query.toLowerCase())),
-    ).sort((a, b) => (sort === 'asc' ? a.price - b.price : sort === 'desc' ? b.price - a.price : 0))
-  }, [group, category, price, filterColor, filterSize, query, sort, getStock])
+    return products
+      .filter(
+        (p) =>
+          (!['Women', 'Men'].includes(group) || p.category === group) &&
+          (!category || p.type === category) &&
+          (!price || (price === 'under' ? p.price < 200 : p.price >= 200)) &&
+          (!filterColor || (p.colors || []).includes(filterColor)) &&
+          (!filterSize ||
+            (filterColor ? [filterColor] : p.colors || []).some(
+              (c) => getStock(p, c, filterSize) > 0,
+            )) &&
+          (!query ||
+            `${p.name} ${p.type} ${p.category} ${(p.colors || []).join(' ')}`
+              .toLowerCase()
+              .includes(query.toLowerCase())),
+      )
+      .sort((a, b) => (sort === 'asc' ? a.price - b.price : sort === 'desc' ? b.price - a.price : 0))
+  }, [products, group, category, price, filterColor, filterSize, query, sort, getStock])
 
   const hasActiveFilters = Boolean(category || filterSize || filterColor || price || query)
 
@@ -177,136 +289,195 @@ export function StoreProvider({ children }) {
     (item, delta) => {
       setCart((old) =>
         old
-          .map((entry) =>
-            isSameCartItem(entry, item)
-              ? {
-                  ...entry,
-                  qty: Math.min(getStock(findProduct(entry.id), entry.color, entry.size), entry.qty + delta),
-                }
-              : entry,
-          )
+          .map((entry) => {
+            if (!isSameCartItem(entry, item)) return entry
+            const product = findProductById(entry.id)
+            return {
+              ...entry,
+              qty: Math.min(getStock(product, entry.color, entry.size), entry.qty + delta),
+            }
+          })
           .filter((entry) => entry.qty > 0),
       )
     },
-    [getStock],
+    [findProductById, getStock],
   )
 
   const removeFromCart = useCallback((item) => {
     setCart((old) => old.filter((entry) => !isSameCartItem(entry, item)))
   }, [])
 
-  const applyPromoCode = useCallback(() => {
-    const isValid = couponOn && promo.trim().toUpperCase() === 'ATELIER10'
-    setDiscount(isValid)
-    setPromoMessage(
-      isValid ? 'ATELIER10 applied: 10% off.' : 'That promo code is not active. Try ATELIER10.',
-    )
-  }, [couponOn, promo])
+  const applyPromoCode = useCallback(async () => {
+    const trimmed = promo.trim().toUpperCase()
+    if (!trimmed) return
+    try {
+      const result = await storeApi.validateCoupon(trimmed)
+      if (result.valid) {
+        setAppliedCoupon({ code: result.code, discountPercent: result.discountPercent })
+        setPromoMessage(`${result.code} applied: ${result.discountPercent}% off.`)
+      } else {
+        setAppliedCoupon(null)
+        setPromoMessage('That promo code is not active. Try ATELIER10.')
+      }
+    } catch (err) {
+      setAppliedCoupon(null)
+      setPromoMessage(err.message || 'Unable to verify promo code right now.')
+    }
+  }, [promo])
 
   const placeOrder = useCallback(
-    (formData) => {
+    async (formData, dwellMs) => {
       if (!cart.length) return
-      const invalid = cart.some(
-        (item) => getStock(findProduct(item.id), item.color, item.size) < item.qty,
-      )
-      if (invalid) {
-        setScene('bag')
-        setPromoMessage('Stock has changed. Please adjust your bag before checking out.')
-        return
-      }
+      setCheckoutError('')
+      setCheckoutSubmitting(true)
 
-      const id = `TR-${1049 + orders.length - initialOrders.length}`
       const readField = (key) => String(formData.get(key) ?? '').trim()
-      const delivery = {
-        phone: readField('phone'),
-        address: readField('address'),
-        city: readField('city'),
-        notes: readField('notes'),
-        payment: readField('payment'),
+      try {
+        const res = await storeApi.placeOrder(
+          {
+            customerName: readField('name'),
+            customerEmail: readField('email'),
+            customerPhone: readField('phone'),
+            shippingAddress: readField('address'),
+            shippingCity: readField('city'),
+            deliveryNotes: readField('notes'),
+            paymentMethod: readField('payment') || 'Cash on Delivery',
+            couponCode: appliedCoupon?.code || '',
+            website: readField('website'),
+            items: cart.map((item) => ({
+              productId: item.id,
+              color: item.color,
+              size: item.size,
+              qty: item.qty,
+            })),
+          },
+          dwellMs,
+        )
+
+        const createdOrder = res.order
+        setCart([])
+        setAppliedCoupon(null)
+        setPromo('')
+        setPromoMessage('')
+        setConfirmedOrderId(createdOrder.orderNumber)
+        setScene('confirmation')
+        await refreshProducts()
+      } catch (err) {
+        setCheckoutError(err.message || 'Could not place order. Please review your details.')
+      } finally {
+        setCheckoutSubmitting(false)
       }
-
-      setOrders((prev) => [
-        {
-          id,
-          customer: readField('name'),
-          email: readField('email'),
-          date: dayOffset(0),
-          total,
-          status: 'Pending',
-          items: cart,
-          delivery,
-        },
-        ...prev,
-      ])
-
-      setInventory((prev) => ({
-        ...prev,
-        ...Object.fromEntries(
-          cart.map((item) => {
-            const product = findProduct(item.id)
-            return [
-              variantKey(product, item.color, item.size),
-              getStock(product, item.color, item.size) - item.qty,
-            ]
-          }),
-        ),
-      }))
-
-      logAction(`Order ${id} placed`)
-      setCart([])
-      setDiscount(false)
-      setPromo('')
-      setPromoMessage('')
-      setConfirmedOrderId(id)
-      setScene('confirmation')
     },
-    [cart, getStock, orders.length, initialOrders.length, total, logAction],
+    [cart, appliedCoupon, refreshProducts],
+  )
+
+  // Admin Product CRUD
+  const createProduct = useCallback(
+    async (payload) => {
+      const res = await storeApi.createProduct(payload)
+      await refreshAdminWorkspace()
+      showAdminFeedback('success', `Product "${res.product.name}" added to catalog.`)
+      setEditingProduct(null)
+      return res.product
+    },
+    [refreshAdminWorkspace, showAdminFeedback],
+  )
+
+  const editProduct = useCallback(
+    async (id, payload) => {
+      const res = await storeApi.updateProduct(id, payload)
+      await refreshAdminWorkspace()
+      showAdminFeedback('success', `Product "${res.product.name}" updated.`)
+      setEditingProduct(null)
+      return res.product
+    },
+    [refreshAdminWorkspace, showAdminFeedback],
+  )
+
+  const deleteProduct = useCallback(
+    async (product) => {
+      await storeApi.deleteProduct(product.id)
+      await refreshAdminWorkspace()
+      showAdminFeedback('success', `Product "${product.name}" removed.`)
+    },
+    [refreshAdminWorkspace, showAdminFeedback],
+  )
+
+  const updateProductInventory = useCallback(
+    async (product, formEntries) => {
+      const variantsPayload = formEntries.map(([key, val]) => {
+        const [, color, size] = key.split('::')
+        return { color, size, stock: Math.max(0, Number(val) || 0) }
+      })
+      await storeApi.updateProductVariants(product.id, variantsPayload)
+      await refreshAdminWorkspace()
+      showAdminFeedback('success', `Stock saved for "${product.name}".`)
+      setVariantProduct(null)
+    },
+    [refreshAdminWorkspace, showAdminFeedback],
+  )
+
+  // Admin Orders Actions (Accept, Status Update, Delete)
+  const acceptOrder = useCallback(
+    async (orderId) => {
+      const res = await storeApi.acceptOrder(orderId)
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)))
+      setOrderDetail((prev) => (prev?.id === orderId ? res.order : prev))
+      await refreshAnalytics()
+      showAdminFeedback('success', `Order #${res.order.orderNumber} accepted (Confirmed).`)
+    },
+    [refreshAnalytics, showAdminFeedback],
+  )
+
+  const updateOrderStatus = useCallback(
+    async (orderId, statusLabel) => {
+      const statusCode = ORDER_STATUS_TO_API[statusLabel] || statusLabel
+      const res = await storeApi.updateOrderStatus(orderId, statusCode)
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)))
+      setOrderDetail(null)
+      await Promise.all([refreshAnalytics(), refreshProducts()])
+      showAdminFeedback('success', `Order #${res.order.orderNumber} marked ${res.order.status}.`)
+    },
+    [refreshAnalytics, refreshProducts, showAdminFeedback],
+  )
+
+  const deleteOrder = useCallback(
+    async (order) => {
+      await storeApi.deleteOrder(order.id)
+      setOrders((prev) => prev.filter((o) => o.id !== order.id))
+      setOrderDetail((prev) => (prev?.id === order.id ? null : prev))
+      await Promise.all([refreshAnalytics(), refreshProducts()])
+      showAdminFeedback('success', `Order #${order.orderNumber || order.id} deleted.`)
+    },
+    [refreshAnalytics, refreshProducts, showAdminFeedback],
+  )
+
+  const toggleCoupon = useCallback(
+    async (code = 'ATELIER10') => {
+      const res = await storeApi.toggleCoupon(code)
+      setCoupons((prev) => prev.map((c) => (c.code === res.coupon.code ? res.coupon : c)))
+      if (res.coupon.code === 'ATELIER10') setCouponOn(Boolean(res.coupon.isActive))
+      showAdminFeedback(
+        'success',
+        `${res.coupon.code} ${res.coupon.isActive ? 'activated' : 'deactivated'}.`,
+      )
+    },
+    [showAdminFeedback],
   )
 
   const selectSection = useCallback((nextSection) => {
     setSection(nextSection)
     setAdminQuery('')
+    setAdminFeedback({ type: '', message: '' })
     window.scrollTo(0, 0)
   }, [])
 
-  const updateOrderStatus = useCallback(
-    (orderId, status) => {
-      setOrders((prev) => prev.map((order) => (order.id === orderId ? { ...order, status } : order)))
-      logAction(`${orderId} marked ${status.toLowerCase()}`)
-      setOrderDetail(null)
-    },
-    [logAction],
-  )
-
-  const updateProductInventory = useCallback(
-    (productName, formEntries) => {
-      setInventory((prev) => ({
-        ...prev,
-        ...Object.fromEntries(formEntries.map(([key, val]) => [key, Number(val)])),
-      }))
-      logAction(`Variants updated for ${productName}`)
-      setVariantProduct(null)
-    },
-    [logAction],
-  )
-
-  const toggleCoupon = useCallback(() => {
-    setCouponOn((prev) => {
-      logAction(`ATELIER10 ${prev ? 'deactivated' : 'activated'}`)
-      return !prev
-    })
-  }, [logAction])
-
-  const updateStudioName = useCallback(
-    (nextName) => {
-      const trimmed = nextName.trim()
-      if (!trimmed) return
-      setStudioName(trimmed)
-      logAction('Studio profile updated')
-      setScene('saved')
-    },
-    [logAction],
-  )
+  const updateStudioName = useCallback((nextName) => {
+    const trimmed = nextName.trim()
+    if (!trimmed) return
+    setStudioName(trimmed)
+    setScene('saved')
+  }, [])
 
   const periodOrders = useMemo(() => {
     const start = new Date()
@@ -326,17 +497,31 @@ export function StoreProvider({ children }) {
   )
 
   const adminMatch = useCallback(
-    (text) => text.toLowerCase().includes(adminQuery.toLowerCase()),
+    (text) => String(text || '').toLowerCase().includes(adminQuery.toLowerCase()),
     [adminQuery],
   )
 
   const tableOrders = useMemo(() => {
-    const list = section === 'Overview' ? periodOrders.slice(0, 5) : orders
-    return list.filter((o) => adminMatch(`${o.id} ${o.customer} ${o.email} ${o.status}`))
-  }, [section, periodOrders, orders, adminMatch])
+    const list = section === 'Overview' ? orders.slice(0, 6) : orders
+    return list.filter((o) => {
+      const itemsText = (o.items || []).map((i) => i.productName).join(' ')
+      return adminMatch(
+        `${o.orderNumber || o.id} ${o.customer} ${o.email} ${o.phone || ''} ${o.status} ${itemsText}`,
+      )
+    })
+  }, [section, orders, adminMatch])
 
-  const kpis = useMemo(
-    () => [
+  const kpis = useMemo(() => {
+    if (analytics?.kpis) {
+      const k = analytics.kpis
+      return [
+        ['Total Revenue', formatMoney(k.totalRevenue), `Last ${analytics.periodDays} days (excl. cancelled)`, 'chart'],
+        ['Total Orders', String(k.totalOrders), `${k.pendingOrders} pending · ${k.confirmedOrders} accepted`, 'bag'],
+        ['Average Order Value', formatMoney(k.averageOrderValue), 'Across active orders', 'tag'],
+        ['Low Stock Alerts', String(k.lowStockCount), `${k.outOfStockCount} variants out of stock`, 'box'],
+      ]
+    }
+    return [
       ['Total Revenue', formatMoney(revenue), 'Excludes cancelled orders', 'chart'],
       ['Total Orders', String(periodOrders.length), `In the last ${period} days`, 'bag'],
       [
@@ -346,9 +531,8 @@ export function StoreProvider({ children }) {
         'tag',
       ],
       ['Low Stock Alerts', String(lowStockVariants.length), 'Variants with 1–2 units left', 'box'],
-    ],
-    [revenue, periodOrders.length, period, activeOrders.length, lowStockVariants.length],
-  )
+    ]
+  }, [analytics, revenue, periodOrders.length, period, activeOrders.length, lowStockVariants.length])
 
   const value = {
     admin,
@@ -359,6 +543,15 @@ export function StoreProvider({ children }) {
     setCollapsed,
     navOpen,
     setNavOpen,
+    products,
+    productsLoadedFromApi,
+    findProductById,
+    refreshProducts,
+    refreshAdminWorkspace,
+    refreshAnalytics,
+    adminLoading,
+    adminFeedback,
+    setAdminFeedback,
     cart,
     cartCount,
     subtotal,
@@ -374,16 +567,27 @@ export function StoreProvider({ children }) {
     promoMessage,
     applyPromoCode,
     placeOrder,
+    checkoutError,
+    checkoutSubmitting,
     confirmedOrderId,
     orders,
     tableOrders,
     periodOrders,
+    analytics,
+    acceptOrder,
     updateOrderStatus,
+    deleteOrder,
+    createProduct,
+    editProduct,
+    deleteProduct,
+    editingProduct,
+    setEditingProduct,
     getStock,
     variants,
     lowStockVariants,
     updateProductInventory,
     audit,
+    coupons,
     couponOn,
     toggleCoupon,
     scene,
@@ -428,6 +632,8 @@ export function StoreProvider({ children }) {
     studioName,
     updateStudioName,
     kpis,
+    variantKey,
+    dayOffset,
   }
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

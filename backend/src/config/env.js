@@ -12,7 +12,8 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
+    // Default to 0 so direct deployments cannot have X-Forwarded-For spoofed; set 1+ ONLY behind a locked-down reverse proxy
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
     CORS_ORIGINS: z
       .string()
       .min(1)
@@ -102,6 +103,14 @@ const envSchema = z
     }
 
     if (data.NODE_ENV === 'production') {
+      if (data.CAPTCHA_PROVIDER === 'self_hosted') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CAPTCHA_PROVIDER'],
+          message:
+            'Production CAPTCHA_PROVIDER must be "turnstile" or "both" (do not rely on self_hosted alone in production)',
+        })
+      }
       if (!data.RESEND_API_KEY) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

@@ -1,6 +1,7 @@
 import { createApp } from './app.js'
 import { getEnv } from './config/env.js'
 import { createPrismaClient, verifyDatabaseConnection } from './database/prisma.js'
+import { ensureInitialCatalogSeed } from './database/seed.js'
 import { logger } from './utils/logger.util.js'
 
 async function startServer() {
@@ -19,6 +20,8 @@ async function startServer() {
     process.exit(1)
   }
   logger.info('PostgreSQL connection verified')
+  await ensureInitialCatalogSeed(db)
+  logger.info('Initial TRAMA catalog & coupon seed verified')
 
   const { app } = createApp({ env, db })
 
@@ -29,6 +32,11 @@ async function startServer() {
       captchaProvider: env.CAPTCHA_PROVIDER,
     })
   })
+
+  // Slowloris / slow-body DoS protection timeouts
+  server.headersTimeout = 15_000
+  server.requestTimeout = 30_000
+  server.keepAliveTimeout = 65_000
 
   const shutdown = async (signal) => {
     logger.info('Graceful shutdown initiated', { signal })

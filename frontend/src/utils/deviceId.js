@@ -29,26 +29,35 @@ function getWebGLSignature() {
   }
 }
 
+function renderDeterministicCanvasOnce() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 240
+  canvas.height = 48
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return 'canvas:unavailable'
+
+  ctx.textBaseline = 'top'
+  ctx.font = '14px Georgia, serif'
+  ctx.fillStyle = '#141414'
+  ctx.fillRect(8, 6, 92, 18)
+  ctx.fillStyle = '#8c5a3c'
+  ctx.fillText('TRAMA-ATELIER-01', 12, 10)
+  ctx.strokeStyle = '#6b6863'
+  ctx.beginPath()
+  ctx.arc(196, 24, 14, 0, Math.PI * 1.5)
+  ctx.stroke()
+
+  return canvas.toDataURL('image/png')
+}
+
 function getCanvasSignature() {
   try {
-    const canvas = document.createElement('canvas')
-    canvas.width = 240
-    canvas.height = 48
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return 'canvas:unavailable'
-
-    ctx.textBaseline = 'top'
-    ctx.font = '14px Georgia, serif'
-    ctx.fillStyle = '#141414'
-    ctx.fillRect(8, 6, 92, 18)
-    ctx.fillStyle = '#8c5a3c'
-    ctx.fillText('TRAMA-ATELIER-01', 12, 10)
-    ctx.strokeStyle = '#6b6863'
-    ctx.beginPath()
-    ctx.arc(196, 24, 14, 0, Math.PI * 1.5)
-    ctx.stroke()
-
-    return canvas.toDataURL('image/png')
+    // Self-check determinism: browsers with anti-fingerprinting noise (Brave Shields / Firefox RFP)
+    // return different pixels on consecutive reads — detect that and return a stable marker so
+    // legitimate privacy-focused humans are NEVER falsely flagged for Device-ID rotation!
+    const first = renderDeterministicCanvasOnce()
+    const second = renderDeterministicCanvasOnce()
+    return first === second ? first : 'canvas:randomized'
   } catch {
     return 'canvas:error'
   }
@@ -82,19 +91,19 @@ function getHardwareSignals() {
   const memory = String(nav.deviceMemory || 0)
   const touchPoints = String(nav.maxTouchPoints || 0)
   const language = String(nav.language || 'en')
-  const screenProfile = `${scr.width || 0}x${scr.height || 0}x${scr.colorDepth || 0}@${
-    typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
-  }`
+  // Intentionally omit screen.width/height and window.devicePixelRatio so browser zoom (Ctrl+/-)
+  // or dragging the window to an external monitor NEVER mutates the Admin's Device ID mid-session!
+  const colorDepth = String(scr.colorDepth || 24)
 
   return [
-    'trama-fp-v1',
+    'trama-fp-v2',
     platform,
     cores,
     memory,
     touchPoints,
     language,
     timeZone,
-    screenProfile,
+    colorDepth,
     audioRate,
     getWebGLSignature(),
     getCanvasSignature(),

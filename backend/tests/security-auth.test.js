@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
 import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { createApp } from '../src/app.js'
 import { loadEnv } from '../src/config/env.js'
@@ -16,14 +19,31 @@ function createMockDb() {
   const challenges = new Map()
   const sessions = new Map()
   const auditLogs = []
+  const products = new Map()
+  const variants = new Map()
+  const orders = new Map()
+  const coupons = new Map()
   let forceBanLookupFailure = false
 
-  return {
-    _state: { bans, challenges, sessions, auditLogs },
+  const api = {
+    _state: { bans, challenges, sessions, auditLogs, products, variants, orders, coupons },
     _setForceBanLookupFailure(flag) {
       forceBanLookupFailure = flag
     },
+    async $transaction(fn) {
+      return fn(api)
+    },
     securityBan: {
+      async count({ where } = {}) {
+        let rows = Array.from(bans.values())
+        if (where?.revokedAt === null) rows = rows.filter((r) => r.revokedAt === null)
+        if (where?.OR) {
+          rows = rows.filter(
+            (r) => r.isPermanent || (r.expiresAt && new Date(r.expiresAt) > new Date()),
+          )
+        }
+        return rows.length
+      },
       async findMany({ where, orderBy, take } = {}) {
         if (forceBanLookupFailure) throw new Error('Simulated PostgreSQL outage')
         let rows = Array.from(bans.values())
@@ -96,6 +116,32 @@ function createMockDb() {
         challenges.set(where.id, updated)
         return updated
       },
+      async updateMany({ where, data }) {
+        let count = 0
+        for (const [id, rec] of challenges.entries()) {
+          const matchId = !where.id || rec.id === where.id
+          const matchConsumed = where.consumedAt === undefined || rec.consumedAt === where.consumedAt
+          const matchAttempts =
+            !where.attempts?.lt || rec.attempts < where.attempts.lt
+          const matchExpires =
+            !where.expiresAt?.gt || new Date(rec.expiresAt) > new Date(where.expiresAt.gt)
+          const matchResend =
+            where.resendCount === undefined || rec.resendCount === where.resendCount
+          if (matchId && matchConsumed && matchAttempts && matchExpires && matchResend) {
+            const next = { ...rec }
+            for (const [k, v] of Object.entries(data)) {
+              if (v && typeof v === 'object' && typeof v.increment === 'number') {
+                next[k] = (next[k] || 0) + v.increment
+              } else {
+                next[k] = v
+              }
+            }
+            challenges.set(id, next)
+            count += 1
+          }
+        }
+        return { count }
+      },
     },
     adminSession: {
       async create({ data }) {
@@ -126,7 +172,12 @@ function createMockDb() {
           const matchId = !where.id || rec.id === where.id
           const matchFamily = !where.familyId || rec.familyId === where.familyId
           const matchRevoked = where.revokedAt === undefined || rec.revokedAt === where.revokedAt
-          if (matchId && matchFamily && matchRevoked) {
+          const matchRefreshHash =
+            where.refreshTokenHash === undefined ||
+            rec.refreshTokenHash === where.refreshTokenHash
+          const matchExpires =
+            !where.expiresAt?.gt || new Date(rec.expiresAt) > new Date(where.expiresAt.gt)
+          if (matchId && matchFamily && matchRevoked && matchRefreshHash && matchExpires) {
             sessions.set(id, { ...rec, ...data })
             count += 1
           }
@@ -144,7 +195,200 @@ function createMockDb() {
         return auditLogs.slice(0, take)
       },
     },
+    product: {
+      async count() {
+        return products.size
+      },
+      async findMany({ where, include } = {}) {
+        let rows = Array.from(products.values())
+        if (where?.isActive !== undefined) rows = rows.filter((p) => p.isActive === where.isActive)
+        if (where?.category) rows = rows.filter((p) => p.category === where.category)
+        if (where?.type) rows = rows.filter((p) => p.type === where.type)
+        return rows.map((p) => ({
+          ...p,
+          ...(include?.variants
+            ? { variants: Array.from(variants.values()).filter((v) => v.productId === p.id) }
+            : {}),
+        }))
+      },
+      async findFirst({ where, include } = {}) {
+        const list = Array.from(products.values())
+        const found = list.find((p) => {
+          if (where?.isActive !== undefined && p.isActive !== where.isActive) return false
+          if (where?.OR) {
+            return where.OR.some((c) => (c.id && p.id === c.id) || (c.slug && p.slug === c.slug))
+          }
+          return true
+        })
+        if (!found) return null
+        return {
+          ...found,
+          ...(include?.variants
+            ? { variants: Array.from(variants.values()).filter((v) => v.productId === found.id) }
+            : {}),
+        }
+      },
+      async findUnique({ where, include } = {}) {
+        const found = products.get(where.id) ?? null
+        if (!found) return null
+        return {
+          ...found,
+          ...(include?.variants
+            ? { variants: Array.from(variants.values()).filter((v) => v.productId === found.id) }
+            : {}),
+        }
+      },
+      async create({ data, include }) {
+        const now = new Date()
+        const id = `prod_${seq++}`
+        const { variants: variantNested, ...rest } = data
+        const rec = { id, isActive: true, createdAt: now, updatedAt: now, ...rest }
+        products.set(id, rec)
+        const createdVariants = []
+        if (variantNested?.create) {
+          for (const v of variantNested.create) {
+            const vid = `var_${seq++}`
+            const vRec = { id: vid, productId: id, createdAt: now, updatedAt: now, ...v }
+            variants.set(vid, vRec)
+            createdVariants.push(vRec)
+          }
+        }
+        return include?.variants ? { ...rec, variants: createdVariants } : rec
+      },
+      async update({ where, data }) {
+        const rec = products.get(where.id)
+        if (!rec) throw new Error('Not found')
+        const updated = { ...rec, ...data, updatedAt: new Date() }
+        products.set(where.id, updated)
+        return updated
+      },
+      async delete({ where }) {
+        const rec = products.get(where.id)
+        products.delete(where.id)
+        for (const [vid, v] of variants.entries()) {
+          if (v.productId === where.id) variants.delete(vid)
+        }
+        return rec
+      },
+    },
+    productVariant: {
+      async create({ data }) {
+        const now = new Date()
+        const vid = `var_${seq++}`
+        const vRec = { id: vid, createdAt: now, updatedAt: now, ...data }
+        variants.set(vid, vRec)
+        return vRec
+      },
+      async deleteMany({ where }) {
+        let count = 0
+        for (const [vid, v] of variants.entries()) {
+          const matchProd = !where.productId || v.productId === where.productId
+          const matchColor = !where.color?.in || where.color.in.includes(v.color)
+          if (matchProd && matchColor) {
+            variants.delete(vid)
+            count += 1
+          }
+        }
+        return { count }
+      },
+      async upsert({ where, update, create }) {
+        const key = where.productId_color_size
+        const existing = Array.from(variants.values()).find(
+          (v) => v.productId === key.productId && v.color === key.color && v.size === key.size,
+        )
+        if (existing) {
+          const next = { ...existing, ...update, updatedAt: new Date() }
+          variants.set(existing.id, next)
+          return next
+        }
+        const vid = `var_${seq++}`
+        const next = { id: vid, createdAt: new Date(), updatedAt: new Date(), ...create }
+        variants.set(vid, next)
+        return next
+      },
+      async updateMany({ where, data }) {
+        let count = 0
+        for (const [vid, v] of variants.entries()) {
+          const matchId = !where.id || v.id === where.id
+          const matchProd = !where.productId || v.productId === where.productId
+          const matchColor = !where.color || v.color === where.color
+          const matchSize = !where.size || v.size === where.size
+          const matchGte = where.stock?.gte === undefined || v.stock >= where.stock.gte
+          if (matchId && matchProd && matchColor && matchSize && matchGte) {
+            const next = { ...v }
+            if (typeof data.stock?.decrement === 'number') next.stock -= data.stock.decrement
+            else if (typeof data.stock?.increment === 'number') next.stock += data.stock.increment
+            else if (typeof data.stock === 'number') next.stock = data.stock
+            variants.set(vid, next)
+            count += 1
+          }
+        }
+        return { count }
+      },
+    },
+    order: {
+      async create({ data }) {
+        const now = new Date()
+        const id = `ord_${seq++}`
+        const { items: nestedItems, ...rest } = data
+        const createdItems = (nestedItems?.create || []).map((item) => ({
+          id: `oi_${seq++}`,
+          orderId: id,
+          ...item,
+        }))
+        const rec = { id, createdAt: now, updatedAt: now, ...rest, items: createdItems }
+        orders.set(id, rec)
+        return rec
+      },
+      async findMany({ where, take } = {}) {
+        let rows = Array.from(orders.values())
+        if (where?.status) rows = rows.filter((o) => o.status === where.status)
+        if (where?.createdAt?.gte) {
+          rows = rows.filter((o) => new Date(o.createdAt) >= new Date(where.createdAt.gte))
+        }
+        rows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        return take ? rows.slice(0, take) : rows
+      },
+      async findUnique({ where }) {
+        return orders.get(where.id) ?? null
+      },
+      async update({ where, data }) {
+        const rec = orders.get(where.id)
+        const updated = { ...rec, ...data, updatedAt: new Date() }
+        orders.set(where.id, updated)
+        return updated
+      },
+      async delete({ where }) {
+        const rec = orders.get(where.id)
+        orders.delete(where.id)
+        return rec
+      },
+    },
+    coupon: {
+      async count() {
+        return coupons.size
+      },
+      async findUnique({ where }) {
+        return Array.from(coupons.values()).find((c) => c.code === where.code) ?? null
+      },
+      async findMany() {
+        return Array.from(coupons.values())
+      },
+      async create({ data }) {
+        const rec = { id: `cpn_${seq++}`, createdAt: new Date(), updatedAt: new Date(), ...data }
+        coupons.set(rec.id, rec)
+        return rec
+      },
+      async update({ where, data }) {
+        const rec = coupons.get(where.id)
+        const updated = { ...rec, ...data, updatedAt: new Date() }
+        coupons.set(where.id, updated)
+        return updated
+      },
+    },
   }
+
+  return api
 }
 
 function makeHexDeviceId(seedChar) {
@@ -400,9 +644,9 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
     const humanDevice = makeHexDeviceId('3')
     const botDevice = makeHexDeviceId('4')
 
-    // Genuine human browser user refreshes captcha 6 times rapidly (accidental double-click/retries)
+    // Genuine human browser user refreshes captcha 10 times rapidly (accidental double-click/flaky Wi-Fi retries)
     let sawSoftThrottle = false
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       const r = await apiRequest(baseUrl, '/api/v1/auth/captcha', {
         headers: browserHeaders(humanDevice, { 'X-Forwarded-For': '198.51.100.10' }),
       })
@@ -415,7 +659,7 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
     assert.equal(sawSoftThrottle, true, 'Expected gentle 429 soft throttle for human retry burst')
     assert.equal(db._state.bans.size, 0, 'Genuine human accidental retries must NOT create any ban!')
 
-    // Automated bot trips invisible honeypot field -> IMMEDIATE SEVERE DEVICE + NETWORK + ACCOUNT BAN
+    // Automated bot trips invisible honeypot field -> IMMEDIATE SEVERE DEVICE + NETWORK BAN ONLY (NEVER locks Admin ACCOUNT!)
     const botReq = await apiRequest(baseUrl, '/api/v1/auth/login', {
       method: 'POST',
       headers: browserHeaders(botDevice, { 'X-Forwarded-For': '198.51.100.99' }),
@@ -431,7 +675,11 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
     const createdBanTypes = new Set(Array.from(db._state.bans.values()).map((b) => b.targetType))
     assert.ok(createdBanTypes.has('DEVICE'), 'Severe bot attack must ban DEVICE scope')
     assert.ok(createdBanTypes.has('NETWORK'), 'Severe bot attack must ban NETWORK scope')
-    assert.ok(createdBanTypes.has('ACCOUNT'), 'Severe bot attack must ban ACCOUNT scope')
+    assert.equal(
+      createdBanTypes.has('ACCOUNT'),
+      false,
+      'Severe bot/spam attack MUST NEVER ban global Admin ACCOUNT scope!',
+    )
 
     // Raw Device ID MUST NEVER appear anywhere in stored DB records!
     const serializedDb = JSON.stringify({
@@ -445,65 +693,107 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
     )
   })
 
-  test('4. Progressive Ban Escalation follows exact 10m -> 20m -> 30m -> PERMANENT schedule & Dual Scope', async () => {
+  test('4. Progressive Ban Escalation: ACCOUNT is NEVER permanent (caps at 30m), while SEVERE DEVICE+NETWORK escalates 10m -> 20m -> 30m -> PERMANENT & resets on Admin revoke', async () => {
     await bootFreshServer()
     const deviceHash = services.deviceIdentityService.hashDeviceId(makeHexDeviceId('5'))
     const networkHash = services.deviceIdentityService.hashNetwork('203.0.113.55')
     const accountHash = services.deviceIdentityService.adminAccountHash
 
-    // Normal violation (e.g. failed credentials): ACCOUNT-ONLY scope
-    const strike1 = await services.banService.recordViolation({
+    // Normal credential violation: ACCOUNT-ONLY temporary cooldown (10m -> 20m -> 30m -> STILL 30m, NEVER PERMANENT!)
+    const acct1 = await services.banService.recordViolation({
       severity: 'NORMAL',
       reason: 'Failed login credentials (normal)',
       deviceHash,
       networkHash,
       accountHash,
     })
-    assert.equal(strike1.scope, 'ACCOUNT')
-    assert.equal(strike1.strikeCount, 1)
-    assert.equal(strike1.isPermanent, false)
-    assert.ok(strike1.retryAfterSeconds > 540 && strike1.retryAfterSeconds <= 600) // 10 minutes
+    assert.equal(acct1.scope, 'ACCOUNT')
+    assert.equal(acct1.strikeCount, 1)
+    assert.equal(acct1.isPermanent, false)
+    assert.ok(acct1.retryAfterSeconds > 540 && acct1.retryAfterSeconds <= 600) // 10 minutes
     assert.equal(
       Array.from(db._state.bans.values()).some((b) => b.targetType === 'DEVICE'),
       false,
       'Normal violation must NOT ban Device scope',
     )
 
-    // Strike 2 -> 20 minutes
-    const strike2 = await services.banService.recordViolation({
+    const acct2 = await services.banService.recordViolation({
       severity: 'NORMAL',
       reason: 'Second normal offense',
       deviceHash,
       networkHash,
       accountHash,
     })
-    assert.equal(strike2.strikeCount, 2)
-    assert.equal(strike2.isPermanent, false)
-    assert.ok(strike2.retryAfterSeconds > 1140 && strike2.retryAfterSeconds <= 1200) // 20 minutes
+    assert.equal(acct2.strikeCount, 2)
+    assert.equal(acct2.isPermanent, false)
+    assert.ok(acct2.retryAfterSeconds > 1140 && acct2.retryAfterSeconds <= 1200) // 20 minutes
 
-    // Strike 3 -> 30 minutes
-    const strike3 = await services.banService.recordViolation({
+    const acct3 = await services.banService.recordViolation({
       severity: 'NORMAL',
       reason: 'Third normal offense',
       deviceHash,
       networkHash,
       accountHash,
     })
-    assert.equal(strike3.strikeCount, 3)
-    assert.equal(strike3.isPermanent, false)
-    assert.ok(strike3.retryAfterSeconds > 1740 && strike3.retryAfterSeconds <= 1800) // 30 minutes
+    assert.equal(acct3.strikeCount, 3)
+    assert.equal(acct3.isPermanent, false)
+    assert.ok(acct3.retryAfterSeconds > 1740 && acct3.retryAfterSeconds <= 1800) // 30 minutes
 
-    // Strike 4 -> PERMANENT
-    const strike4 = await services.banService.recordViolation({
+    const acct4 = await services.banService.recordViolation({
       severity: 'NORMAL',
-      reason: 'Fourth offense — permanent lock',
+      reason: 'Fourth normal offense — MUST stay temporary, NEVER permanent on ACCOUNT!',
       deviceHash,
       networkHash,
       accountHash,
     })
-    assert.equal(strike4.strikeCount, 4)
-    assert.equal(strike4.isPermanent, true)
-    assert.equal(strike4.expiresAt, null)
+    assert.equal(acct4.strikeCount, 4)
+    assert.equal(acct4.isPermanent, false, 'ACCOUNT scope must NEVER become permanently banned')
+    assert.ok(acct4.retryAfterSeconds > 1740 && acct4.retryAfterSeconds <= 1800) // capped at 30 minutes
+
+    // Severe attack/tampering: DEVICE + NETWORK escalates 10m -> 20m -> 30m -> PERMANENT
+    const sev1 = await services.banService.recordViolation({
+      severity: 'SEVERE',
+      reason: 'Spam/tampering strike 1',
+      deviceHash,
+      networkHash,
+    })
+    assert.equal(sev1.scope, 'DEVICE')
+    assert.equal(sev1.strikeCount, 1)
+    assert.equal(sev1.isPermanent, false)
+    assert.ok(sev1.retryAfterSeconds > 540 && sev1.retryAfterSeconds <= 600)
+
+    const sev2 = await services.banService.recordViolation({
+      severity: 'SEVERE',
+      reason: 'Spam/tampering strike 2',
+      deviceHash,
+      networkHash,
+    })
+    assert.equal(sev2.strikeCount, 2)
+    assert.ok(sev2.retryAfterSeconds > 1140 && sev2.retryAfterSeconds <= 1200)
+
+    const sev3 = await services.banService.recordViolation({
+      severity: 'SEVERE',
+      reason: 'Spam/tampering strike 3',
+      deviceHash,
+      networkHash,
+    })
+    assert.equal(sev3.strikeCount, 3)
+    assert.ok(sev3.retryAfterSeconds > 1740 && sev3.retryAfterSeconds <= 1800)
+
+    const sev4 = await services.banService.recordViolation({
+      severity: 'SEVERE',
+      reason: 'Spam/tampering strike 4 — PERMANENT device ban',
+      deviceHash,
+      networkHash,
+    })
+    assert.equal(sev4.strikeCount, 4)
+    assert.equal(sev4.isPermanent, true)
+    assert.equal(sev4.expiresAt, null)
+
+    // Admin revokes false-positive ban -> resets strikeCount to 0 & clears permanence
+    const revoked = await services.banService.revokeBan(sev4.id, 'Verified legitimate admin device')
+    assert.equal(revoked.strikeCount, 0)
+    assert.equal(revoked.isPermanent, false)
   })
 
   test('5. Fail-Closed Security Guarantees (DB outage blocks access; Turnstile rejects bad hostname/network failure)', async () => {
@@ -621,5 +911,347 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
     assert.equal(malformed.json.error.message, wrongCaptcha.json.error.message)
     assert.equal(wrongCaptcha.json.error.message, wrongPassword.json.error.message)
     assert.equal(malformed.json.error.details, undefined)
+  })
+
+  test('7. Admin Anti-Self-DoS Immunity: Unauthenticated spam/honeypot attacks ban ONLY attackers, never locking out the real Admin', async () => {
+    await bootFreshServer()
+    const adminDevice = makeHexDeviceId('a')
+    const adminIp = '198.51.100.2'
+
+    // 4 attackers from different devices/IPs trip honeypot -> each gets DEVICE + NETWORK banned
+    for (let i = 1; i <= 4; i += 1) {
+      const attackerDevice = makeHexDeviceId(String(i + 5))
+      const attackerIp = `203.0.113.${10 + i}`
+      const res = await apiRequest(baseUrl, '/api/v1/auth/login', {
+        method: 'POST',
+        headers: browserHeaders(attackerDevice, { 'X-Forwarded-For': attackerIp }),
+        body: { email: ADMIN_EMAIL, password: 'wrong', website: 'spam-bot' },
+      })
+      assert.equal(res.status, 403)
+      assert.equal(res.json.error.code, 'TEMPORARY_BAN')
+    }
+
+    // Real Admin on clean device/IP can STILL fetch captcha, log in, verify OTP, and inspect/revoke bans!
+    const cap = await apiRequest(baseUrl, '/api/v1/auth/captcha', {
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+    })
+    assert.equal(cap.status, 200)
+    // Verify SVG Captcha contains ZERO plaintext <text> elements (vector <path> only!)
+    assert.equal(
+      cap.json.data.selfHosted.svg.includes('<text'),
+      false,
+      'Self-hosted SVG captcha must render distorted vector <path> outlines with zero plaintext <text>',
+    )
+    assert.ok(cap.json.data.selfHosted.svg.includes('<path'))
+
+    await sleep(1050)
+    const loginRes = await apiRequest(baseUrl, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      body: {
+        email: ADMIN_EMAIL,
+        password: ADMIN_PASSWORD,
+        captchaToken: cap.json.data.selfHosted.challengeToken,
+        captchaAnswer: cap.json.data.selfHosted._testAnswer,
+      },
+    })
+    assert.equal(loginRes.status, 200)
+    assert.equal(loginRes.json.data.step, 'OTP_REQUIRED')
+
+    const otpRes = await apiRequest(baseUrl, '/api/v1/auth/verify-otp', {
+      method: 'POST',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      body: {
+        challengeToken: loginRes.json.data.challengeToken,
+        otp: loginRes.json.data._testOtp,
+      },
+    })
+    assert.equal(otpRes.status, 200)
+    const adminCookies = cookieHeaderFromSetCookies(otpRes.setCookies)
+
+    // Even if a temporary ACCOUNT cooldown happens externally, authenticated Admin stays online & can manage bans!
+    await services.banService.recordViolation({
+      severity: 'NORMAL',
+      reason: 'External wrong password attempts',
+      accountHash: services.deviceIdentityService.adminAccountHash,
+    })
+
+    const bansRes = await apiRequest(baseUrl, '/api/v1/security/bans', {
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+    })
+    assert.equal(bansRes.status, 200)
+    assert.ok(bansRes.json.data.bans.length >= 4)
+
+    // Clean logout followed by stale-tab refresh MUST return 401 WITHOUT falsely banning the Admin!
+    const logoutRes = await apiRequest(baseUrl, '/api/v1/auth/logout', {
+      method: 'POST',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+    })
+    assert.equal(logoutRes.status, 200)
+
+    services.antiSpamService.resetForTests()
+    const staleRefresh = await apiRequest(baseUrl, '/api/v1/auth/refresh', {
+      method: 'POST',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+    })
+    assert.equal(staleRefresh.status, 401)
+    assert.equal(staleRefresh.json.error.code, 'SESSION_REVOKED')
+  })
+
+  test('8. Atomic OTP Concurrency Guard & Production Env Hardening', async () => {
+    await bootFreshServer()
+    const device = makeHexDeviceId('b')
+    const ip = '198.51.100.77'
+
+    const cap = await apiRequest(baseUrl, '/api/v1/auth/captcha', {
+      headers: browserHeaders(device, { 'X-Forwarded-For': ip }),
+    })
+    await sleep(1050)
+    const loginRes = await apiRequest(baseUrl, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: browserHeaders(device, { 'X-Forwarded-For': ip }),
+      body: {
+        email: ADMIN_EMAIL,
+        password: ADMIN_PASSWORD,
+        captchaToken: cap.json.data.selfHosted.challengeToken,
+        captchaAnswer: cap.json.data.selfHosted._testAnswer,
+      },
+    })
+    assert.equal(loginRes.status, 200)
+
+    // Fire 2 simultaneous /verify-otp requests with the exact same valid OTP -> ONLY 1 may succeed!
+    const [r1, r2] = await Promise.all([
+      apiRequest(baseUrl, '/api/v1/auth/verify-otp', {
+        method: 'POST',
+        headers: browserHeaders(device, { 'X-Forwarded-For': ip }),
+        body: {
+          challengeToken: loginRes.json.data.challengeToken,
+          otp: loginRes.json.data._testOtp,
+        },
+      }),
+      apiRequest(baseUrl, '/api/v1/auth/verify-otp', {
+        method: 'POST',
+        headers: browserHeaders(device, { 'X-Forwarded-For': ip }),
+        body: {
+          challengeToken: loginRes.json.data.challengeToken,
+          otp: loginRes.json.data._testOtp,
+        },
+      }),
+    ])
+
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b)
+    assert.deepEqual(statuses, [200, 401], 'Atomic OTP consumption must allow only 1 session per OTP')
+
+    // Production env MUST reject self_hosted captcha alone
+    assert.throws(
+      () =>
+        loadEnv({
+          ...baseEnv,
+          NODE_ENV: 'production',
+          CAPTCHA_PROVIDER: 'self_hosted',
+          TURNSTILE_HOSTNAMES: '',
+          COOKIE_SECURE: 'true',
+          RESEND_API_KEY: 're_live_example_key_12345',
+          CORS_ORIGINS: 'https://trama-atelier.com',
+        }),
+      /Production CAPTCHA_PROVIDER must be "turnstile" or "both"/,
+    )
+  })
+
+  test('9. Phase 2 Commerce APIs enforce Ban/Anti-Spam/Admin Auth on every route + Image Upload Magic Bytes + Atomic Checkout + Accept/Delete Order + Analytics', async () => {
+    const tmpUploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'trama-upload-test-'))
+    try {
+      await bootFreshServer(baseEnv, { uploadDir: tmpUploadDir })
+      await db.coupon.create({ data: { code: 'ATELIER10', discountPercent: 10, isActive: true } })
+
+      const adminDevice = makeHexDeviceId('c')
+      const adminIp = '198.51.100.40'
+      const guestDevice = makeHexDeviceId('d')
+      const guestIp = '198.51.100.41'
+      const botDevice = makeHexDeviceId('e')
+      const botIp = '198.51.100.42'
+
+      // 1. Unauthenticated guest is blocked from Admin CRUD, Analytics, and Upload endpoints
+      const unauthCreate = await apiRequest(baseUrl, '/api/v1/products', {
+        method: 'POST',
+        headers: browserHeaders(guestDevice, { 'X-Forwarded-For': guestIp }),
+        body: { name: 'Fake', category: 'Women', type: 'Tailoring', price: 100, imageUrl: '/trama/blazer.webp', colors: ['Black'] },
+      })
+      assert.equal(unauthCreate.status, 401)
+
+      const unauthAnalytics = await apiRequest(baseUrl, '/api/v1/analytics/overview', {
+        headers: browserHeaders(guestDevice, { 'X-Forwarded-For': guestIp }),
+      })
+      assert.equal(unauthAnalytics.status, 401)
+
+      // 2. Authenticate Studio Admin cleanly
+      const cap = await apiRequest(baseUrl, '/api/v1/auth/captcha', {
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      })
+      await sleep(1050)
+      const step1 = await apiRequest(baseUrl, '/api/v1/auth/login', {
+        method: 'POST',
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        body: {
+          email: ADMIN_EMAIL,
+          password: ADMIN_PASSWORD,
+          captchaToken: cap.json.data.selfHosted.challengeToken,
+          captchaAnswer: cap.json.data.selfHosted._testAnswer,
+        },
+      })
+      const step2 = await apiRequest(baseUrl, '/api/v1/auth/verify-otp', {
+        method: 'POST',
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        body: {
+          challengeToken: step1.json.data.challengeToken,
+          otp: step1.json.data._testOtp,
+        },
+      })
+      assert.equal(step2.status, 200)
+      const adminCookies = cookieHeaderFromSetCookies(step2.setCookies)
+
+      // 3. Admin image upload: reject fake SVG/text bytes, accept real PNG magic bytes
+      const fakePngRes = await fetch(`${baseUrl}/api/v1/uploads/product-image`, {
+        method: 'POST',
+        headers: {
+          ...browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+          'Content-Type': 'image/png',
+          Cookie: adminCookies,
+        },
+        body: Buffer.from('<svg onload="alert(1)"></svg>'),
+      })
+      assert.equal(fakePngRes.status, 400)
+
+      const validPngHeader = Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+        0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      ])
+      const realPngRes = await fetch(`${baseUrl}/api/v1/uploads/product-image`, {
+        method: 'POST',
+        headers: {
+          ...browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+          'Content-Type': 'image/png',
+          Cookie: adminCookies,
+        },
+        body: validPngHeader,
+      })
+      assert.equal(realPngRes.status, 201)
+      const uploadJson = await realPngRes.json()
+      assert.ok(uploadJson.data.imageUrl.startsWith('/api/v1/uploads/'))
+
+      // 4. Admin creates product with uploaded image, rejects unsafe SSRF/XSS URL
+      const badUrlProduct = await apiRequest(baseUrl, '/api/v1/products', {
+        method: 'POST',
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        cookie: adminCookies,
+        body: {
+          name: 'Bad URL Piece',
+          category: 'Women',
+          type: 'Tailoring',
+          price: 200,
+          imageUrl: 'http://127.0.0.1/internal.png',
+          colors: ['Black'],
+        },
+      })
+      assert.equal(badUrlProduct.status, 400)
+
+      const createdProd = await apiRequest(baseUrl, '/api/v1/products', {
+        method: 'POST',
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        cookie: adminCookies,
+        body: {
+          name: 'The Atelier Overcoat',
+          category: 'Men',
+          type: 'Outerwear',
+          price: 300,
+          imageUrl: uploadJson.data.imageUrl,
+          colors: ['Charcoal'],
+          defaultStock: 5,
+        },
+      })
+      assert.equal(createdProd.status, 201)
+      const prodId = createdProd.json.data.product.id
+
+      // 5. Checkout spam bot tripping honeypot gets SEVERE DEVICE + NETWORK ban & is blocked from catalog too!
+      const spamCheckout = await apiRequest(baseUrl, '/api/v1/orders', {
+        method: 'POST',
+        headers: browserHeaders(botDevice, { 'X-Forwarded-For': botIp }),
+        body: {
+          customerName: 'Bot Spammer',
+          customerEmail: 'bot@example.com',
+          customerPhone: '+1234567890',
+          shippingAddress: '123 Bot Lane',
+          shippingCity: 'Nowhere',
+          paymentMethod: 'Cash on Delivery',
+          website: 'http://spam.example',
+          items: [{ productId: prodId, color: 'Charcoal', size: 'M', qty: 1 }],
+        },
+      })
+      assert.equal(spamCheckout.status, 403)
+      assert.equal(spamCheckout.json.error.code, 'TEMPORARY_BAN')
+
+      const bannedCatalogRead = await apiRequest(baseUrl, '/api/v1/products', {
+        headers: browserHeaders(botDevice, { 'X-Forwarded-For': botIp }),
+      })
+      assert.equal(bannedCatalogRead.status, 403)
+
+      // 6. Genuine guest places atomic order with ATELIER10 -> $300 - 10% = $270 (free shipping >= $200)
+      const guestOrder = await apiRequest(baseUrl, '/api/v1/orders', {
+        method: 'POST',
+        headers: browserHeaders(guestDevice, { 'X-Forwarded-For': guestIp }),
+        body: {
+          customerName: 'Lina Mansour',
+          customerEmail: 'lina@example.com',
+          customerPhone: '+216 20 123 456',
+          shippingAddress: '14 Rue de la Liberte',
+          shippingCity: 'Tunis',
+          paymentMethod: 'Cash on Delivery',
+          couponCode: 'ATELIER10',
+          items: [{ productId: prodId, color: 'Charcoal', size: 'M', qty: 1 }],
+        },
+      })
+      assert.equal(guestOrder.status, 201)
+      assert.equal(guestOrder.json.data.order.total, 270)
+      assert.equal(guestOrder.json.data.order.phone, '+216 20 123 456')
+      const orderId = guestOrder.json.data.order.id
+
+      // 7. Admin accepts order -> Confirmed, checks Analytics, then deletes order & product
+      const accepted = await apiRequest(baseUrl, `/api/v1/orders/${orderId}/accept`, {
+        method: 'POST',
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        cookie: adminCookies,
+      })
+      assert.equal(accepted.status, 200)
+      assert.equal(accepted.json.data.order.status, 'Confirmed')
+
+      const stats = await apiRequest(baseUrl, '/api/v1/analytics/overview?days=30', {
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        cookie: adminCookies,
+      })
+      assert.equal(stats.status, 200)
+      assert.equal(stats.json.data.kpis.totalRevenue, 270)
+      assert.equal(stats.json.data.kpis.confirmedOrders, 1)
+
+      const deletedOrder = await apiRequest(baseUrl, `/api/v1/orders/${orderId}`, {
+        method: 'DELETE',
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        cookie: adminCookies,
+      })
+      assert.equal(deletedOrder.status, 200)
+      assert.equal(deletedOrder.json.data.deleted, true)
+
+      const deletedProd = await apiRequest(baseUrl, `/api/v1/products/${prodId}`, {
+        method: 'DELETE',
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        cookie: adminCookies,
+      })
+      assert.equal(deletedProd.status, 200)
+      assert.equal(deletedProd.json.data.deleted, true)
+    } finally {
+      await fs.rm(tmpUploadDir, { recursive: true, force: true }).catch(() => {})
+    }
   })
 })

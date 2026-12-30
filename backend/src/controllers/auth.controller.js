@@ -119,6 +119,26 @@ export function createAuthController({ captchaService, adminAuthService, otpServ
     }
   }
 
+  async function logoutAll(req, res, next) {
+    try {
+      const result = await adminAuthService.logoutAllSessions({
+        sessionId: req.admin?.sessionId,
+        deviceContext: req.deviceContext,
+        requestId: req.requestId,
+      })
+
+      res.clearCookie(result.cookieNames.access, result.clearCookieOptions)
+      res.clearCookie(result.cookieNames.refresh, result.clearCookieOptions)
+
+      return res.status(200).json({
+        ok: true,
+        data: { authenticated: false, revokedCount: result.revokedCount },
+      })
+    } catch (err) {
+      return next(err)
+    }
+  }
+
   async function me(req, res) {
     return res.status(200).json({
       ok: true,
@@ -138,6 +158,7 @@ export function createAuthController({ captchaService, adminAuthService, otpServ
     resendOtp,
     refresh,
     logout,
+    logoutAll,
     me,
   })
 }

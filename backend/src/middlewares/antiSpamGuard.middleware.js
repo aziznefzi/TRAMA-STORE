@@ -12,7 +12,7 @@ const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
  *   - BAN_SEVERE    -> escalates to BanService with SEVERE (Device + Network + Account) progressive strike
  */
 export function createAntiSpamGuard({ antiSpamService, banService, auditService }) {
-  return function antiSpamGuard({ isAuthRoute = false } = {}) {
+  return function antiSpamGuard({ isAuthRoute = false, profile = null } = {}) {
     return async function evaluateSpamMiddleware(req, _res, next) {
       try {
         const ctx = req.deviceContext
@@ -23,6 +23,7 @@ export function createAntiSpamGuard({ antiSpamService, banService, auditService 
         const verdict = antiSpamService.evaluateRequest({
           deviceContext: ctx,
           isAuthRoute,
+          profile,
           isMutation,
           honeypotValue,
         })
@@ -55,6 +56,7 @@ export function createAntiSpamGuard({ antiSpamService, banService, auditService 
         }
 
         const isSevere = verdict.decision === 'BAN_SEVERE'
+        // NEVER pass accountHash from antiSpamGuard — attacks/spam ban ONLY the attacker's DEVICE + NETWORK!
         const ban = await banService.recordViolation({
           severity: isSevere ? 'SEVERE' : 'NORMAL',
           reason: isSevere
@@ -62,7 +64,7 @@ export function createAntiSpamGuard({ antiSpamService, banService, auditService 
             : `Suspicious request activity detected (${verdict.signals.join(', ')})`,
           deviceHash: ctx.deviceHash,
           networkHash: ctx.networkHash,
-          accountHash: isAuthRoute ? ctx.adminAccountHash : null,
+          accountHash: null,
           signals: verdict.signals,
           requestId: req.requestId,
         })

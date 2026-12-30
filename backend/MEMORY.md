@@ -17,14 +17,18 @@
 
 ---
 
-## 2. Phase 1 Scope — Admin Auth & Multi-Layer Defense (Active)
-> Future phases (Products, Variants, Orders, Coupons, Checkout) are intentionally NOT built yet until Phase 1 is complete and verified.
+## 2. Phase 1 & Phase 2 Scope — Admin Auth, Multi-Layer Defense & Live Commerce APIs (Active)
 
 ### Active Routes (`src/routes/`)
-| Route File | Mount Path | Endpoints |
+| Route File | Mount Path | Endpoints & Security Middleware |
 | :--- | :--- | :--- |
-| `src/routes/auth.routes.js` | `/api/v1/auth` | `GET /captcha`, `POST /login`, `POST /verify-otp`, `POST /resend-otp`, `POST /refresh`, `POST /logout`, `GET /me` |
-| `src/routes/security.routes.js` | `/api/v1/security` | `GET /bans`, `POST /bans/:id/revoke`, `GET /audit-logs`, `GET /telemetry` *(Admin session required)* |
+| `src/routes/auth.routes.js` | `/api/v1/auth` | `GET /captcha`, `POST /login`, `POST /verify-otp`, `POST /resend-otp`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `GET /me` *(Ban + Anti-Spam + Device + Captcha + 2FA)* |
+| `src/routes/security.routes.js` | `/api/v1/security` | `GET /bans`, `POST /bans/:id/revoke`, `GET /audit-logs`, `GET /telemetry` *(Ban + Anti-Spam + Device + Admin Session)* |
+| `src/routes/products.routes.js` | `/api/v1/products` | Public `GET /`, `GET /:id` *(Ban + Anti-Spam)*; Admin `POST /`, `PATCH /:id`, `PATCH /:id/variants`, `DELETE /:id` *(Ban + Anti-Spam + Device + Admin Session + Zod)* |
+| `src/routes/orders.routes.js` | `/api/v1/orders` | Guest `POST /` *(Ban + Checkout Anti-Spam + Honeypot + Device + Atomic Server Pricing/Stock)*; Admin `GET /`, `POST /:id/accept`, `PATCH /:id/status`, `DELETE /:id` |
+| `src/routes/analytics.routes.js` | `/api/v1/analytics` | Admin `GET /overview?days=30` *(KPIs, 7-bucket timeline, status breakdown, top products, security summary)* |
+| `src/routes/coupons.routes.js` | `/api/v1/coupons` | Guest `POST /validate` *(Ban + Coupon Brute-Force Anti-Spam)*; Admin `GET /`, `PATCH /:code/toggle` |
+| `src/routes/uploads.routes.js` | `/api/v1/uploads` | Admin `POST /product-image` *(5MB raw binary JPEG/PNG/WebP magic-byte verified — blocks SVG/XSS)*; Public `GET /:filename` *(Ban + Anti-Spam + UUID regex)* |
 
 ### Defense-in-Depth Pipeline on `/api/v1/auth/login`
 1. **Security Headers & Strict CORS (`securityHeaders.middleware.js`):** Helmet (CSP, HSTS, X-Content-Type-Options, Frameguard), strict `CORS_ORIGINS` allowlist with credentials, `16kb` JSON body cap, `X-Request-Id`.
@@ -39,12 +43,12 @@
    - Upon OTP verification, issues `HttpOnly`, `Secure` (in prod), `SameSite=Strict` Access & Refresh cookies backed by revocable PostgreSQL `AdminSession` bound to `deviceHash`.
 
 ### Progressive Dual-Scope Ban Tiers (`security.config.js` & `ban.service.js`)
-- **Strike 1:** `10 minutes`
-- **Strike 2:** `20 minutes`
-- **Strike 3:** `30 minutes`
-- **Strike 4+:** `PERMANENT`
-- **Normal violations** (e.g., failed login attempts without bot signatures): **Account-only ban** + security alert email sent to Admin via Resend.
-- **Severe attacks** (DDoS burst, automated spam, honeypot tripped, forged/missing device fingerprint flood, OTP brute-force, ban circumvention): **Device (`deviceHash`) + Network (`networkHash`) + Account Ban**.
+- **Attacker `DEVICE` + `NETWORK` Bans (`SEVERE` — spam, DDoS, honeypot, tampering, OTP brute-force, token replay):**
+  - **Strike 1:** `10 minutes` · **Strike 2:** `20 minutes` · **Strike 3:** `30 minutes` · **Strike 4+:** `PERMANENT`
+  - **NEVER targets global Admin `ACCOUNT`** (prevents unauthenticated Admin Self-DoS lockout!).
+- **Temporary `ACCOUNT` Cooldown (`NORMAL` — repeated wrong login credentials only):**
+  - `10m -> 20m -> 30m` (capped at `30m`, **NEVER PERMANENT**).
+  - Authenticated Admin sessions (`/auth/me`, `/auth/refresh`, `/auth/logout`, `/auth/logout-all`, `/api/v1/security/*`) use `includeAccountScope: false` so an authenticated Admin is never locked out of ban management.
 
 ---
 
@@ -53,14 +57,17 @@
 - **`AuthChallenge`:** Pending Step-2 2FA email OTP challenges (`challengeId`, `otpHash`, `deviceHash`, `networkHash`, `attempts`, `maxAttempts`, `expiresAt`, `consumedAt`, `resendCount`, `lastResendAt`).
 - **`AdminSession`:** Active revocable Admin sessions (`refreshTokenHash`, `deviceHash`, `networkHash`, `expiresAt`, `revokedAt`, `lastSeenAt`).
 - **`SecurityAuditLog`:** Immutable security event trail (`eventType`, `severity`, `actorHash`, `deviceHash`, `networkHash`, `requestId`, `metadata`, `createdAt`).
+- **`Product` & `ProductVariant`:** Catalog pieces (`priceCents` integer cents, `imageUrl`, `badge`, `note`) and color/size variants (`sku`, `stock`, unique `[productId, color, size]`).
+- **`Order` & `OrderItem`:** Guest checkout orders (`orderNumber`, `customerName`, `customerEmail`, `customerPhone`, `shippingAddress`, `shippingCity`, `deliveryNotes`, `paymentMethod`, `status`: `PENDING|CONFIRMED|SHIPPED|DELIVERED|CANCELLED`, integer cents totals) with immutable `OrderItem` snapshots (`productName`, `unitPriceCents`, `lineTotalCents`).
+- **`Coupon`:** Promo codes (`code`, `discountPercent`, `isActive`, seeded with `ATELIER10`).
 
 ---
 
-## 4. Dedicated Security Agents Registry
-- **`trama-security`** — `.agents/agents/trama-security-agent.md`
-- **`trama-auth`** — `.agents/agents/trama-auth-agent.md`
-- **`trama-spam`** — `.agents/agents/trama-spam-agent.md`
-- **`trama-ban`** — `.agents/agents/trama-ban-agent.md`
+## 4. Dedicated Security Agents, Skills & Memory Registry
+- **`trama-security`** — Spec: `.agents/agents/trama-security-agent.md` | Skill: `.agents/skills/trama-security-agent/SKILL.md` | Memory: `backend/memory/security-agent.memory.md`
+- **`trama-spam`** — Spec: `.agents/agents/trama-spam-agent.md` | Skill: `.agents/skills/trama-spam-agent/SKILL.md` | Memory: `backend/memory/spam-agent.memory.md`
+- **`trama-ban`** — Spec: `.agents/agents/trama-ban-agent.md` | Skill: `.agents/skills/trama-ban-agent/SKILL.md` | Memory: `backend/memory/ban-agent.memory.md`
+- **`trama-auth`** — Spec: `.agents/agents/trama-auth-agent.md`
 
 ---
 
@@ -75,3 +82,11 @@
   - Zero-Oracle Uniform Auth Errors: `/api/v1/auth/login` and `/api/v1/auth/verify-otp` return identical generic `401` messages without field details across validation, Captcha, credential, and OTP failures (exact causes stay strictly inside `SecurityAuditLog`).
   - Windows Node v24 Outbound HTTPS TLS: `nodemon.json` and `package.json` run `node --use-system-ca src/server.js` so outbound HTTPS calls to Cloudflare Turnstile Siteverify and Resend API verify cleanly against Windows OS root certificates.
   - Resend Sender: Configured via `RESEND_FROM_EMAIL` in `backend/.env` using a Resend-verified custom domain (or `onboarding@resend.dev` for sandbox testing).
+- **2026-12-30 — Red-Team Security Audit & Hardening Pass (All 4 Security Agents):**
+  - **Eliminated Permanent Admin Self-DoS Lockout (`trama-ban` + `trama-spam`):** `ACCOUNT` scope can NEVER become permanent (`allowPermanentAccountBan: false`, capped at 30m temporary cooldown). All `SEVERE` spam/DDoS/tampering/OTP/replay bans target attacker `DEVICE` + `NETWORK` ONLY (`accountHash: null`). Authenticated Admin routes (`/me`, `/refresh`, `/logout`, `/logout-all`, `/security/*`) enforce `banGuard({ includeAccountScope: false })` + `antiSpamGuard`. `revokeBan` resets `strikeCount: 0` & `isPermanent: false`.
+  - **Smarter Human-Safe Anti-Spam (`trama-spam`):** Clean browser profile gets polite `429` soft-throttle up to `14 req/10s` (`35/60s`) with ZERO bans; fast human autofill (`450–899ms`) gets only mild `+15` (never falsely banned), while bots (`<450ms`, honeypot, automated UA, missing Device ID, rotation spray) escalate immediately to `DEVICE + NETWORK` ban.
+  - **Closed Concurrency & Crypto Gaps (`trama-auth` + `trama-security`):** Atomic `updateMany` for OTP consumption/increment & Refresh Token compare-and-swap rotation; `P2002`-safe ban upsert; `/resend-otp` preserves cumulative `attempts` & uses zero-oracle validation; pinned `HS256` on JWT sign/verify; differentiated clean logout stale-tab refresh (`401 SESSION_REVOKED`, no false ban) from real token replay; added `POST /api/v1/auth/logout-all`; upgraded self-hosted SVG captcha to distorted vector `<path>` glyphs (zero plaintext `<text>`); production `env.js` blocks `self_hosted`-only captcha and defaults `TRUST_PROXY=0`; added `scrypt` concurrency cap (`MAX_CONCURRENT_SCRYPT=4`), Slowloris HTTP timeouts, email HTML escaping, pattern-based log redaction, stable `deviceId.js` (`trama-fp-v2` without `devicePixelRatio` + Canvas randomization detection), silent access-token refresh in `AdminDashboardPage.jsx`, and `frontend/vercel.json` security headers.
+  - Automated security test suite expanded to **9 / 9 passing** (covering full Phase 1 Auth + Phase 2 Products/Orders/Analytics/Coupons/Uploads + Magic-Byte Upload Defense + Checkout Honeypot Ban).
+- **2026-12-30 — Phase 2 Live Commerce APIs & Admin Dashboard Integration:**
+  - Added Prisma models (`Product`, `ProductVariant`, `Order`, `OrderItem`, `Coupon`), automatic idempotent catalog/coupon seed (`src/database/seed.js`), and route-specific anti-spam profiles (`auth`, `checkout`, `coupon`, `default`).
+  - Built 5 fully middleware-guarded route modules (`products`, `orders`, `analytics`, `coupons`, `uploads`) with atomic PostgreSQL stock deduction (`WHERE stock >= qty`), 100% server-side pricing/coupons, Order Accept (`CONFIRMED`) & Delete (restoring stock on `PENDING`), and magic-byte verified image upload (JPEG/PNG/WebP only; blocks SVG/XSS).

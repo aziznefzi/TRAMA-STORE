@@ -2,11 +2,14 @@ import AddOutlinedIcon from '@mui/icons-material/AddOutlined'
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined'
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
+import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
 import EastOutlinedIcon from '@mui/icons-material/EastOutlined'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import GridViewOutlinedIcon from '@mui/icons-material/GridViewOutlined'
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined'
 import KeyboardArrowDownOutlinedIcon from '@mui/icons-material/KeyboardArrowDownOutlined'
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined'
+import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined'
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined'
@@ -25,6 +28,7 @@ import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined'
 import TrendingUpOutlinedIcon from '@mui/icons-material/TrendingUpOutlined'
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined'
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
 
 const ICON_MAP = {
   search: SearchOutlinedIcon,
@@ -54,6 +58,10 @@ const ICON_MAP = {
   refresh: RefreshOutlinedIcon,
   shield: ShieldOutlinedIcon,
   chart: TrendingUpOutlinedIcon,
+  trash: DeleteOutlineOutlinedIcon,
+  edit: EditOutlinedIcon,
+  upload: UploadFileOutlinedIcon,
+  link: LinkOutlinedIcon,
 }
 
 export default function AppIcon({ name, size = 20, className = '' }) {

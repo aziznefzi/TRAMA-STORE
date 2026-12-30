@@ -3,16 +3,19 @@ import { stdin as input, stdout as output } from 'node:process'
 import { hashPassword } from '../utils/crypto.util.js'
 
 async function main() {
-  const argPassword = process.argv[2]
-  let password = argPassword
+  if (process.argv[2]) {
+    console.error(
+      'Security policy: do NOT pass passwords as CLI arguments (they leak into shell history). Run `npm run hash-password` with no arguments instead.',
+    )
+    process.exit(1)
+  }
 
-  if (!password) {
-    const rl = readline.createInterface({ input, output })
-    try {
-      password = await rl.question('Enter strong TRAMA Admin password (min 12 chars): ')
-    } finally {
-      rl.close()
-    }
+  let password = ''
+  const rl = readline.createInterface({ input, output })
+  try {
+    password = await rl.question('Enter strong TRAMA Admin password (min 12 chars): ')
+  } finally {
+    rl.close()
   }
 
   const hash = await hashPassword(password)

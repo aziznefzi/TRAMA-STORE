@@ -1,5 +1,5 @@
 import { useStore } from '../../context/StoreContext'
-import { UI_CLASSES, findProduct, formatMoney, variantKey } from '../../data/catalog'
+import { UI_CLASSES, formatMoney, variantKey } from '../../data/catalog'
 import AppIcon from '../common/AppIcon'
 import ProductImage from '../common/ProductImage'
 import TramaDialog from '../common/TramaDialog'
@@ -20,6 +20,7 @@ export default function CartDrawer() {
     changeQty,
     removeFromCart,
     getStock,
+    findProductById,
     scrollCatalog,
   } = useStore()
 
@@ -47,7 +48,8 @@ export default function CartDrawer() {
           <>
             <ul className="flex-1 divide-y divide-line">
               {cart.map((item) => {
-                const product = findProduct(item.id)
+                const product = findProductById(item.id)
+                if (!product) return null
                 const maxStock = getStock(product, item.color, item.size)
 
                 return (
@@ -56,7 +58,8 @@ export default function CartDrawer() {
                     className="flex gap-4 py-4 first:pt-0"
                   >
                     <ProductImage
-                      id={product.id}
+                      id={product.slug || product.id}
+                      src={product.imageUrl}
                       alt={product.name}
                       className="h-29 w-[77px] shrink-0 object-cover object-top"
                     />
