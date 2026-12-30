@@ -152,13 +152,13 @@ E-commerce platforms are among the highest-value targets on the web. Every secur
 
 ## 8. Automated Security & Commerce Test Suite
 
-Run the full automated verification suite (9 end-to-end security and commerce suites):
+Run the full automated verification suite (11 end-to-end security and commerce suites):
 
 ```bash
 npm --prefix backend run test:security
 ```
 
-**Verified Scenarios (`9 / 9` passing):**
+**Verified Scenarios (`11 / 11` passing):**
 1. Security headers (`Helmet`), strict CORS allowlist, and CSRF custom-header guard.
 2. Complete 2-step Admin Login (Captcha anti-replay + `.env` scrypt credentials + 2FA OTP + `HttpOnly; SameSite=Strict` cookies + device binding + Refresh Token Replay full-family revocation).
 3. Intelligent Anti-Spam human retry grace (`10` rapid retries → polite `429`, `0` bans) vs honeypot bot (`SEVERE` `DEVICE + NETWORK` ban only) + raw Device ID privacy verification.
@@ -168,6 +168,8 @@ npm --prefix backend run test:security
 7. Admin Anti-Self-DoS immunity + Vector `<path>` SVG Captcha (zero plaintext `<text>`) + clean logout stale-tab refresh handling.
 8. Atomic OTP concurrency guard (simultaneous redemption of the same valid OTP mints only 1 session) + production `env.js` strict startup checks.
 9. Phase 2 Commerce APIs: Ban/Anti-Spam/Admin Auth enforcement on every route, magic-byte image upload verification (rejects disguised SVG/XSS), SSRF/XSS URL rejection, checkout honeypot ban, atomic coupon + stock order creation, Order Accept (`Confirmed`), Analytics overview, and Order/Product deletion.
+10. Customer Reviews & Admin 3-Slot Curation: Guest review submission (zero raw Device ID storage), honeypot `SEVERE` ban, Admin-only curation strictly enforcing max 3 featured storefront slots in custom order, and deletion slot compaction.
+11. Opt-In `PORTFOLIO_DEMO_OTP_PREVIEW` guard: strictly omitted (`undefined`) by default (`false`), and when explicitly enabled (`true`) previews the real Step-2 OTP for portfolio reviewers without weakening PostgreSQL challenge/device verification.
 
 ---
 
@@ -210,11 +212,12 @@ npm --prefix frontend run dev
 > **Studio Admin Portal:** [https://trama-store-beta.vercel.app/#studio](https://trama-store-beta.vercel.app/#studio)  
 > **Backend API Health:** [https://trama-store.onrender.com/api/v1/health](https://trama-store.onrender.com/api/v1/health)
 
-Because TRAMA enforces **real 2FA Email OTP + Cloudflare Turnstile + Progressive Device Bans** in production:
-- **Storefront Testing:** Open the live storefront link to browse garments, switch color-linked photography, add items to the bag, and complete a full guest checkout order.
-- **Studio Admin Demo Access:**
+Because TRAMA is published as a live full-stack portfolio showcase while enforcing **real Captcha + `.env` `scrypt` Auth + Device-Bound 2FA OTP + Progressive Bans**:
+- **Storefront Testing:** Open the live storefront link to browse garments, switch color-linked photography, submit a customer review, add items to the bag, and complete a full guest checkout order.
+- **Studio Admin Demo Credentials (Portfolio Access):**
   - **Admin Email:** `admindashbord.trama@gmail.com`
-  - **Admin Password & 2FA OTP Access:** *Contact the author for live demo credentials, or run the project locally in `development` mode (where OTP codes print safely in the backend terminal when `RESEND_API_KEY` is omitted).*
+  - **Admin Password:** `TramaStudio#2026!`
+  - **2FA Verification Code (Step 2):** In portfolio demo mode (`PORTFOLIO_DEMO_OTP_PREVIEW=true` on Render), the generated 6-digit single-use OTP is displayed directly inside the Step-2 verification card so reviewers can test the real PostgreSQL 2FA & device-binding flow without needing access to the owner's private Gmail inbox. In private production stores, set `PORTFOLIO_DEMO_OTP_PREVIEW=false` (the secure default) so OTP codes are delivered exclusively via Resend Email.
 
 ---
 

@@ -70,6 +70,13 @@ const envSchema = z
       .string()
       .min(3)
       .default('TRAMA Security <security@trama-atelier.com>'),
+
+    // Optional Portfolio Demo Mode (strictly opt-in; default false):
+    // Exposes the generated Step-2 2FA OTP on the login UI so portfolio reviewers can test the full 2FA flow without private Gmail access.
+    PORTFOLIO_DEMO_OTP_PREVIEW: z
+      .union([z.string(), z.boolean()])
+      .optional()
+      .transform((v) => v === true || v === 'true'),
   })
   .superRefine((data, ctx) => {
     const usesTurnstile =

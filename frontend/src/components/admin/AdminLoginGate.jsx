@@ -36,6 +36,7 @@ export default function AdminLoginGate({ onAuthenticated }) {
   const [challengeToken, setChallengeToken] = useState('')
   const [maskedEmail, setMaskedEmail] = useState('')
   const [otp, setOtp] = useState('')
+  const [demoOtpPreview, setDemoOtpPreview] = useState('')
   const [resendCooldown, setResendCooldown] = useState(0)
 
   // Security feedback & progressive ban countdown state
@@ -236,11 +237,16 @@ export default function AdminLoginGate({ onAuthenticated }) {
 
       setChallengeToken(result.challengeToken)
       setMaskedEmail(result.maskedEmail)
+      setDemoOtpPreview(result.demoOtpPreview || '')
       setOtp('')
       setResendCooldown(45)
       setStep('otp')
       formLoadedAtRef.current = Date.now()
-      setStatusMessage(`A 6-digit verification code was sent to ${result.maskedEmail}.`)
+      setStatusMessage(
+        result.demoOtpPreview
+          ? `Portfolio Demo Mode active — a 6-digit verification code was generated and previewed below.`
+          : `A 6-digit verification code was sent to ${result.maskedEmail}.`,
+      )
     } catch (err) {
       handleSecurityError(err, true)
     } finally {
@@ -278,9 +284,16 @@ export default function AdminLoginGate({ onAuthenticated }) {
     setErrorMessage('')
     setStatusMessage('')
     try {
-      await authApi.resendOtp({ challengeToken })
+      const res = await authApi.resendOtp({ challengeToken })
+      if (res?.demoOtpPreview) {
+        setDemoOtpPreview(res.demoOtpPreview)
+      }
       setResendCooldown(45)
-      setStatusMessage(`A fresh verification code was sent to ${maskedEmail}.`)
+      setStatusMessage(
+        res?.demoOtpPreview
+          ? 'A fresh 6-digit verification code was generated and previewed below.'
+          : `A fresh verification code was sent to ${maskedEmail}.`,
+      )
     } catch (err) {
       handleSecurityError(err, false)
     } finally {
@@ -494,6 +507,34 @@ export default function AdminLoginGate({ onAuthenticated }) {
             </form>
           ) : (
             <form onSubmit={handleStep2Submit} className="mt-7 space-y-5">
+              {demoOtpPreview && (
+                <div
+                  role="note"
+                  className="border border-earth/40 bg-panel p-4"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-semibold tracking-[.18em] text-earth uppercase">
+                        Portfolio Demo · 2FA Code
+                      </p>
+                      <p className="mt-1 font-mono text-2xl font-semibold tracking-[.3em] text-ink">
+                        {demoOtpPreview}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOtp(demoOtpPreview)}
+                      className={UI_CLASSES.outline}
+                    >
+                      Fill code
+                    </button>
+                  </div>
+                  <p className="mt-2 text-xs text-muted">
+                    Displayed for portfolio reviewers while real PostgreSQL 2FA verification runs.
+                  </p>
+                </div>
+              )}
+
               <label className="block text-sm text-ink">
                 6-Digit Email Code
                 <input
@@ -536,6 +577,7 @@ export default function AdminLoginGate({ onAuthenticated }) {
                   onClick={() => {
                     setStep('credentials')
                     setChallengeToken('')
+                    setDemoOtpPreview('')
                     setOtp('')
                     setErrorMessage('')
                     setStatusMessage('')

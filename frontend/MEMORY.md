@@ -112,6 +112,7 @@
   - Added `Reviews` scroll anchor in `StoreHeader.jsx` (desktop + mobile) and mounted `ReviewsSection` + `ReviewModal` in `StorefrontPage.jsx`.
   - Added Studio Admin `Reviews` section (`components/admin/ReviewsSection.jsx` + `ADMIN_SECTIONS` entry) with a live **Storefront Showcase (0–3 slots)** panel supporting one-click feature/remove, left/right slot reordering, direct slot replacement when 3/3 are full, rating/visibility/search filtering, and 2-click deletion.
   - Upgraded `AppIcon.jsx` (`star`, `starOutline`, `arrowLeft`, `arrowRight`), `FormField.jsx` (controlled `value`/`onChange`/`placeholder`), and `FilterSelect.jsx` (`disablePortal`, `bordered`).
+  - Updated `AdminLoginGate.jsx` to display an opt-in Step-2 `Portfolio Demo · 2FA Code` card with a one-click `Fill code` helper strictly when the backend returns `demoOtpPreview` (`PORTFOLIO_DEMO_OTP_PREVIEW=true`).
 
 ---
 

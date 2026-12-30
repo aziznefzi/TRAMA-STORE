@@ -1593,4 +1593,68 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
       [1, 2],
     )
   })
+
+  test('11. PORTFOLIO_DEMO_OTP_PREVIEW is strictly off by default and works end-to-end when explicitly enabled', async () => {
+    const deviceOff = makeHexDeviceId('9')
+    const ipOff = '198.51.100.190'
+
+    // 1. Default (PORTFOLIO_DEMO_OTP_PREVIEW=false): demoOtpPreview is strictly omitted
+    await bootFreshServer(baseEnv)
+    const capOff = await apiRequest(baseUrl, '/api/v1/auth/captcha', {
+      headers: browserHeaders(deviceOff, { 'X-Forwarded-For': ipOff }),
+    })
+    await sleep(1050)
+    const step1Off = await apiRequest(baseUrl, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: browserHeaders(deviceOff, { 'X-Forwarded-For': ipOff }),
+      body: {
+        email: ADMIN_EMAIL,
+        password: ADMIN_PASSWORD,
+        captchaToken: capOff.json.data.selfHosted.challengeToken,
+        captchaAnswer: capOff.json.data.selfHosted._testAnswer,
+      },
+    })
+    assert.equal(step1Off.status, 200)
+    assert.equal(step1Off.json.data.demoOtpPreview, undefined)
+
+    // 2. Opt-in (PORTFOLIO_DEMO_OTP_PREVIEW=true): demoOtpPreview is returned and completes real 2FA
+    const demoEnv = loadEnv({
+      ...baseEnv,
+      CORS_ORIGINS: baseEnv.CORS_ORIGINS.join(','),
+      TURNSTILE_HOSTNAMES: '',
+      COOKIE_SECURE: 'false',
+      PORTFOLIO_DEMO_OTP_PREVIEW: 'true',
+    })
+    await bootFreshServer(demoEnv)
+    const deviceOn = makeHexDeviceId('a')
+    const ipOn = '198.51.100.191'
+
+    const capOn = await apiRequest(baseUrl, '/api/v1/auth/captcha', {
+      headers: browserHeaders(deviceOn, { 'X-Forwarded-For': ipOn }),
+    })
+    await sleep(1050)
+    const step1On = await apiRequest(baseUrl, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: browserHeaders(deviceOn, { 'X-Forwarded-For': ipOn }),
+      body: {
+        email: ADMIN_EMAIL,
+        password: ADMIN_PASSWORD,
+        captchaToken: capOn.json.data.selfHosted.challengeToken,
+        captchaAnswer: capOn.json.data.selfHosted._testAnswer,
+      },
+    })
+    assert.equal(step1On.status, 200)
+    assert.match(step1On.json.data.demoOtpPreview, /^\d{6}$/)
+
+    const step2On = await apiRequest(baseUrl, '/api/v1/auth/verify-otp', {
+      method: 'POST',
+      headers: browserHeaders(deviceOn, { 'X-Forwarded-For': ipOn }),
+      body: {
+        challengeToken: step1On.json.data.challengeToken,
+        otp: step1On.json.data.demoOtpPreview,
+      },
+    })
+    assert.equal(step2On.status, 200)
+    assert.equal(step2On.json.data.authenticated, true)
+  })
 })

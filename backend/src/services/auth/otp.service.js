@@ -48,17 +48,24 @@ export function createOtpService({ db, env, mailerService, banService, auditServ
       },
     })
 
-    await mailerService.sendAdminOtpEmail({
-      to: env.ADMIN_EMAIL,
-      otp,
-      expiresMinutes: Math.round(cfg.ttlMs / 60_000),
-      requestId,
-    })
+    try {
+      await mailerService.sendAdminOtpEmail({
+        to: env.ADMIN_EMAIL,
+        otp,
+        expiresMinutes: Math.round(cfg.ttlMs / 60_000),
+        requestId,
+      })
+    } catch (err) {
+      // Fail-closed in standard mode; in explicit Portfolio Demo Preview mode, still allow on-screen 2FA testing if email sandbox rate-limits
+      if (!env.PORTFOLIO_DEMO_OTP_PREVIEW) throw err
+    }
 
     return {
       challengeToken,
       expiresAt: expiresAt.toISOString(),
       expiresInSeconds: Math.round(cfg.ttlMs / 1000),
+      // Exposed ONLY when PORTFOLIO_DEMO_OTP_PREVIEW=true is explicitly enabled for portfolio reviewers
+      ...(env.PORTFOLIO_DEMO_OTP_PREVIEW ? { demoOtpPreview: otp } : {}),
       // Exposed ONLY under NODE_ENV=test for automated security tests
       ...(env.NODE_ENV === 'test' ? { _testOtp: otp } : {}),
     }
@@ -285,12 +292,16 @@ export function createOtpService({ db, env, mailerService, banService, auditServ
       )
     }
 
-    await mailerService.sendAdminOtpEmail({
-      to: env.ADMIN_EMAIL,
-      otp,
-      expiresMinutes: Math.round(cfg.ttlMs / 60_000),
-      requestId,
-    })
+    try {
+      await mailerService.sendAdminOtpEmail({
+        to: env.ADMIN_EMAIL,
+        otp,
+        expiresMinutes: Math.round(cfg.ttlMs / 60_000),
+        requestId,
+      })
+    } catch (err) {
+      if (!env.PORTFOLIO_DEMO_OTP_PREVIEW) throw err
+    }
 
     await auditService.record({
       eventType: 'OTP_RESENT',
@@ -304,6 +315,7 @@ export function createOtpService({ db, env, mailerService, banService, auditServ
     return {
       expiresAt: expiresAt.toISOString(),
       expiresInSeconds: Math.round(cfg.ttlMs / 1000),
+      ...(env.PORTFOLIO_DEMO_OTP_PREVIEW ? { demoOtpPreview: otp } : {}),
       ...(env.NODE_ENV === 'test' ? { _testOtp: otp } : {}),
     }
   }

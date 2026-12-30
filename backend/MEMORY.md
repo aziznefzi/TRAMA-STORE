@@ -95,4 +95,5 @@
 - **2026-12-30 — Customer Reviews & Admin 3-Slot Showcase Curation:**
   - Added `Review` Prisma model (`reviews` table), `review` anti-spam profile (`reviewSoftLimitPer10s: 2`, `reviewFloodPer10s: 5`, `reviewFloodPer60s: 10`), `review.validator.js`, `review.service.js`, `reviews.controller.js`, and `reviews.routes.js` mounted at `/api/v1/reviews`.
   - Enforced strict max-3 featured limit atomically via `PUT /api/v1/reviews/featured`, zero raw Device ID storage, zero hash leakage on public responses, and audit logging (`REVIEW_SUBMITTED`, `ADMIN_REVIEWS_FEATURED_UPDATED`, `ADMIN_REVIEW_DELETED`).
-  - Automated security test suite expanded to **10 / 10 passing**.
+  - Added opt-in `PORTFOLIO_DEMO_OTP_PREVIEW` env flag (default `false`; strictly omitted unless `'true'`) so portfolio reviewers can complete real Step-2 PostgreSQL 2FA without accessing the owner's private Gmail inbox.
+  - Automated security test suite expanded to **11 / 11 passing**.
