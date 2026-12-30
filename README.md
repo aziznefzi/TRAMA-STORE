@@ -6,6 +6,11 @@ TRAMA is a modern full-stack e-commerce application and administrative studio bu
 
 Rather than relying on basic rate limits or naive password checks, TRAMA implements an integrated multi-agent security architecture combining **stateless device fingerprinting**, **composite Anti-Spam / Anti-DDoS risk scoring**, a **Progressive Dual-Scope Ban Engine**, **dual-layer Captcha**, and **mandatory Email 2FA with device-bound rotating sessions**.
 
+> **Live Storefront:** [https://trama-store-beta.vercel.app](https://trama-store-beta.vercel.app)  
+> **Studio Admin Portal:** [https://trama-store-beta.vercel.app/#studio](https://trama-store-beta.vercel.app/#studio)  
+> **Demo Admin Email:** `admindashbord.trama@gmail.com`  
+> **Demo Admin Password:** `TramaStudio#2026!` *(2FA code is previewed on-screen in portfolio demo mode)*
+
 ---
 
 ## Table of Contents
