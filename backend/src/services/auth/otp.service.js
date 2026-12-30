@@ -1,0 +1,223 @@
+import { SECURITY_CONFIG } from '../../config/security.config.js'
+import {
+  generateSecureOtp,
+  hmacSha256,
+  randomTokenHex,
+  timingSafeEqualHex,
+} from '../../utils/crypto.util.js'
+import { AuthError } from '../../utils/errors.util.js'
+
+/**
+ * Owned by: trama-auth
+ *
+ * Manages Step-2 2FA Email OTP Challenges:
+ *   - 6-digit CSPRNG OTP (`crypto.randomInt`)
+ *   - Only HMAC-SHA256 hashes of challengeToken & OTP are persisted in PostgreSQL
+ *   - Strictly bound to the originating `deviceHash` + `networkHash`
+ *   - Single-use, 5-minute TTL, max 4 attempts (brute-force triggers SEVERE Ban!)
+ */
+export function createOtpService({ db, env, mailerService, banService, auditService }) {
+  const cfg = SECURITY_CONFIG.otp
+
+  function hashChallengeToken(token) {
+    return hmacSha256(env.OTP_HMAC_SECRET, `ch:${token}`)
+  }
+
+  function hashOtp(challengeTokenHash, otp) {
+    return hmacSha256(env.OTP_HMAC_SECRET, `otp:${challengeTokenHash}:${String(otp).trim()}`)
+  }
+
+  async function issueChallenge({ deviceHash, networkHash, requestId }) {
+    const challengeToken = randomTokenHex(32)
+    const challengeTokenHash = hashChallengeToken(challengeToken)
+    const otp = generateSecureOtp(cfg.digits)
+    const otpHash = hashOtp(challengeTokenHash, otp)
+    const expiresAt = new Date(Date.now() + cfg.ttlMs)
+
+    await db.authChallenge.create({
+      data: {
+        challengeTokenHash,
+        otpHash,
+        deviceHash,
+        networkHash,
+        attempts: 0,
+        maxAttempts: cfg.maxAttempts,
+        resendCount: 0,
+        lastResendAt: new Date(),
+        expiresAt,
+      },
+    })
+
+    await mailerService.sendAdminOtpEmail({
+      to: env.ADMIN_EMAIL,
+      otp,
+      expiresMinutes: Math.round(cfg.ttlMs / 60_000),
+      requestId,
+    })
+
+    return {
+      challengeToken,
+      expiresAt: expiresAt.toISOString(),
+      expiresInSeconds: Math.round(cfg.ttlMs / 1000),
+      // Exposed ONLY under NODE_ENV=test for automated security tests
+      ...(env.NODE_ENV === 'test' ? { _testOtp: otp } : {}),
+    }
+  }
+
+  async function verifyChallenge({ challengeToken, otp, deviceHash, networkHash, accountHash, requestId }) {
+    const challengeTokenHash = hashChallengeToken(challengeToken)
+    const challenge = await db.authChallenge.findUnique({
+      where: { challengeTokenHash },
+    })
+
+    if (!challenge || challenge.consumedAt || new Date(challenge.expiresAt) <= new Date()) {
+      throw new AuthError(
+        'The provided verification details are incorrect or expired. Please try again.',
+        'INVALID_VERIFICATION_DETAILS',
+        401,
+      )
+    }
+
+    // Strict device binding check: stolen challenge token cannot be redeemed from another device!
+    if (challenge.deviceHash !== deviceHash) {
+      await auditService.record({
+        eventType: 'OTP_DEVICE_MISMATCH',
+        severity: 'CRITICAL',
+        deviceHash,
+        networkHash,
+        requestId,
+        metadata: { challengeId: challenge.id },
+      })
+      const ban = await banService.recordViolation({
+        severity: 'SEVERE',
+        reason: '2FA challenge redemption attempted from a mismatched device',
+        deviceHash,
+        networkHash,
+        accountHash,
+        signals: ['OTP_DEVICE_MISMATCH'],
+        requestId,
+      })
+      throw banService.buildBanError(ban)
+    }
+
+    const candidateHash = hashOtp(challengeTokenHash, otp)
+    const isMatch = timingSafeEqualHex(candidateHash, challenge.otpHash)
+
+    if (!isMatch) {
+      const nextAttempts = challenge.attempts + 1
+      const exhausted = nextAttempts >= challenge.maxAttempts
+
+      await db.authChallenge.update({
+        where: { id: challenge.id },
+        data: {
+          attempts: nextAttempts,
+          consumedAt: exhausted ? new Date() : null,
+        },
+      })
+
+      await auditService.record({
+        eventType: 'OTP_VERIFICATION_FAILED',
+        severity: exhausted ? 'CRITICAL' : 'WARN',
+        deviceHash,
+        networkHash,
+        requestId,
+        metadata: { attempts: nextAttempts, maxAttempts: challenge.maxAttempts },
+      })
+
+      if (exhausted) {
+        const ban = await banService.recordViolation({
+          severity: 'SEVERE',
+          reason: 'Repeated invalid 2FA verification code attempts (OTP brute-force)',
+          deviceHash,
+          networkHash,
+          accountHash,
+          signals: [`OTP_BRUTE_FORCE:${nextAttempts}`],
+          requestId,
+        })
+        throw banService.buildBanError(ban)
+      }
+
+      throw new AuthError(
+        'The provided verification details are incorrect or expired. Please try again.',
+        'INVALID_VERIFICATION_DETAILS',
+        401,
+      )
+    }
+
+    // Consume single-use challenge immediately
+    await db.authChallenge.update({
+      where: { id: challenge.id },
+      data: { consumedAt: new Date() },
+    })
+
+    return challenge
+  }
+
+  async function resendChallenge({ challengeToken, deviceHash, networkHash, requestId }) {
+    const challengeTokenHash = hashChallengeToken(challengeToken)
+    const challenge = await db.authChallenge.findUnique({
+      where: { challengeTokenHash },
+    })
+
+    if (!challenge || challenge.consumedAt || new Date(challenge.expiresAt) <= new Date()) {
+      throw new AuthError('Verification session expired. Please sign in again.', 'OTP_EXPIRED')
+    }
+
+    if (challenge.deviceHash !== deviceHash) {
+      throw new AuthError('Device verification failed. Please sign in again.', 'OTP_DEVICE_MISMATCH', 403)
+    }
+
+    if (challenge.resendCount >= cfg.maxResends) {
+      throw new AuthError('Maximum code resend limit reached. Please sign in again.', 'OTP_RESEND_LIMIT', 429)
+    }
+
+    const elapsedMs = Date.now() - new Date(challenge.lastResendAt).getTime()
+    if (elapsedMs < cfg.resendCooldownMs) {
+      const waitSec = Math.ceil((cfg.resendCooldownMs - elapsedMs) / 1000)
+      throw new AuthError(`Please wait ${waitSec}s before requesting a new code.`, 'OTP_RESEND_COOLDOWN', 429)
+    }
+
+    const otp = generateSecureOtp(cfg.digits)
+    const otpHash = hashOtp(challengeTokenHash, otp)
+    const expiresAt = new Date(Date.now() + cfg.ttlMs)
+
+    await db.authChallenge.update({
+      where: { id: challenge.id },
+      data: {
+        otpHash,
+        attempts: 0,
+        resendCount: challenge.resendCount + 1,
+        lastResendAt: new Date(),
+        expiresAt,
+      },
+    })
+
+    await mailerService.sendAdminOtpEmail({
+      to: env.ADMIN_EMAIL,
+      otp,
+      expiresMinutes: Math.round(cfg.ttlMs / 60_000),
+      requestId,
+    })
+
+    await auditService.record({
+      eventType: 'OTP_RESENT',
+      severity: 'INFO',
+      deviceHash,
+      networkHash,
+      requestId,
+      metadata: { resendCount: challenge.resendCount + 1 },
+    })
+
+    return {
+      expiresAt: expiresAt.toISOString(),
+      expiresInSeconds: Math.round(cfg.ttlMs / 1000),
+      ...(env.NODE_ENV === 'test' ? { _testOtp: otp } : {}),
+    }
+  }
+
+  return Object.freeze({
+    issueChallenge,
+    verifyChallenge,
+    resendChallenge,
+  })
+}

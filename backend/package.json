@@ -1,0 +1,31 @@
+{
+  "name": "trama-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TRAMA Fashion Store — Security-First Express.js + PostgreSQL Backend (Phase 1: Admin 2FA Auth, Captcha, Anti-DDoS/Spam, Progressive Ban Engine)",
+  "scripts": {
+    "dev": "nodemon",
+    "start": "node --use-system-ca src/server.js",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:push": "prisma db push",
+    "hash-password": "node src/scripts/hash-admin-password.js",
+    "test:security": "node --test tests/security-auth.test.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.5.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "resend": "^4.1.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.15",
+    "prisma": "^6.5.0"
+  }
+}

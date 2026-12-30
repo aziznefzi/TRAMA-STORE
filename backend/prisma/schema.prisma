@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Phase 1 Security & Admin Authentication Models
+// INVARIANTS:
+//   - Admin email & password are NEVER stored here (.env only).
+//   - Raw Device IDs and raw IP addresses are NEVER stored here
+//     (irreversible server-peppered HMAC-SHA256 hashes only).
+// ============================================================================
+
+enum BanTargetType {
+  ACCOUNT
+  DEVICE
+  NETWORK
+}
+
+enum BanSeverity {
+  NORMAL
+  SEVERE
+}
+
+model SecurityBan {
+  id            String        @id @default(cuid())
+  targetType    BanTargetType
+  targetHash    String
+  strikeCount   Int           @default(1)
+  severity      BanSeverity   @default(NORMAL)
+  reason        String
+  isPermanent   Boolean       @default(false)
+  expiresAt     DateTime?
+  revokedAt     DateTime?
+  revokedReason String?
+  lastSignals   Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([targetType, targetHash])
+  @@index([targetType, targetHash, isPermanent, expiresAt])
+  @@map("security_bans")
+}
+
+model AuthChallenge {
+  id                 String    @id @default(cuid())
+  challengeTokenHash String    @unique
+  otpHash            String
+  deviceHash         String
+  networkHash        String
+  attempts           Int       @default(0)
+  maxAttempts        Int       @default(4)
+  resendCount        Int       @default(0)
+  lastResendAt       DateTime  @default(now())
+  expiresAt          DateTime
+  consumedAt         DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([deviceHash, expiresAt])
+  @@map("auth_challenges")
+}
+
+model AdminSession {
+  id               String    @id @default(cuid())
+  familyId         String
+  refreshTokenHash String    @unique
+  deviceHash       String
+  networkHash      String
+  userAgentSummary String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  revokeReason     String?
+  lastSeenAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+
+  @@index([familyId])
+  @@index([deviceHash, revokedAt, expiresAt])
+  @@map("admin_sessions")
+}
+
+model SecurityAuditLog {
+  id          String   @id @default(cuid())
+  eventType   String
+  severity    String   @default("INFO")
+  deviceHash  String?
+  networkHash String?
+  requestId   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  @@index([eventType, createdAt])
+  @@index([createdAt])
+  @@map("security_audit_logs")
+}

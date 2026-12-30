@@ -1,0 +1,104 @@
+# TRAMA Frontend Memory
+
+> Persistent design & engineering memory for the **TRAMA** (`The Atelier Edit`) frontend.
+> **Protocol:** Read this file before starting any frontend change. Append new components, routes, tokens, solved bugs, and design decisions after completing work.
+
+---
+
+## 1. Brand & Visual Identity Snapshot
+- **Brand Name:** `TRAMA` *(Italian for woven fabric/weft)*
+- **Creative Direction (5-Line Anchor):**
+  1. **Character:** Quiet luxury fashion atelier — calm, editorial, tactile, confident without shouting.
+  2. **World:** Sunlit architectural concrete, raw linen, espresso wool, and crisp gallery white or obsidian black.
+  3. **Signature Detail:** Custom woven-ligature `TRAMA` wordmark + `1px` architectural hairlines (`border-line`) + warm earth accent (`#8c5a3c` / `#b07a56`).
+  4. **Light Palette:** Canvas `#f8f7f4`, Paper `#ffffff`, Panel `#f0ede7`, Ink `#141414`, Muted `#6b6863`, Line `#e6e4df`, Earth `#8c5a3c`.
+  5. **Dark Palette:** Deep dark black canvas `#090909`, Paper `#121212`, Panel `#181818`, Ink `#f5f3ee`, Muted `#9b9790`, Line `#242321`, Earth `#b07a56`.
+- **Typography:** `Cormorant Garamond` (editorial serif headings) + `Inter` (UI, forms, prices, tables). Loaded via Google Fonts `<link>` in `frontend/index.html`.
+- **Language & Direction:** English (`en`, LTR).
+- **Unified App Architecture:** Storefront (`/`) and Studio Admin (`#studio`) live inside the **same React project**, sharing ThemeContext, StoreContext, Design Tokens, and components while keeping separate page layouts.
+
+---
+
+## 2. Current Frontend Architecture & File Registry
+
+### Core Entry & Theme
+| File | Responsibility |
+| :--- | :--- |
+| `frontend/index.html` | Declares CSS cascade layer order (`@layer theme, base, mui, components, utilities;`), `<meta name="emotion-insertion-point" />`, and Google Fonts. |
+| `frontend/src/index.css` | Tailwind CSS v4 (`@import 'tailwindcss'`), `@theme inline` TRAMA color & font tokens, `[data-theme='light'|'dark']` CSS variables, focus & reduced-motion rules. |
+| `frontend/src/theme/theme.js` | `TRAMA_TOKENS` + `createTramaTheme(mode)` MUI v7 theme factory (`shape.borderRadius: 0`, palette, typography, component overrides). |
+| `frontend/src/context/ThemeContext.jsx` | Manages `mode` (`light`/`dark`), persists to `localStorage` (`trama-theme-mode`), syncs `<html data-theme>`, wraps app in `StyledEngineProvider enableCssLayer` + `GlobalStyles` + `MuiThemeProvider` + `CssBaseline`. |
+| `frontend/src/context/StoreContext.jsx` | Central state for cart, checkout, `ATELIER10` promo, catalog filters, orders, variant stock inventory, audit logs, KPI metrics, and dialogs. |
+| `frontend/src/data/catalog.js` | `PRODUCTS`, `SIZES`, `COLOR_HEX`, `NAV_GROUPS`, `PRODUCT_TYPES`, `ADMIN_SECTIONS`, `ORDER_STATUSES`, `UI_CLASSES`, and formatters (`formatMoney`, `formatDate`, `buildSku`). |
+
+### Reusable Primitives (`frontend/src/components/common/`)
+- `AppIcon.jsx` — Centralized `@mui/icons-material` Outlined icon mapper (24 icons).
+- `BrandLogo.jsx` — Renders `logo-light-trimmed.png` (Light) or `logo-dark-trimmed.png` (Dark), plus `'T'` collapsed sidebar mark.
+- `ThemeToggle.jsx` — Pill Light/Dark switch with MUI `LightModeOutlined` / `DarkModeOutlined` icons.
+- `FilterSelect.jsx` — Borderless TRAMA-styled MUI `<Select>` with custom `KeyboardArrowDownOutlined` chevron and theme-aware menu.
+- `TramaDialog.jsx` — Native `<dialog>` wrapper supporting `center`, `wide`, and slide-over `drawer` modes with focus restoration and backdrop dismiss.
+- `ColorSwatch.jsx` — Accessible circular color dot (`44px` hit area, `#8b8276` border, active outer ring).
+- `FormField.jsx` — Consistent label + sharp bordered input (`min-h-11`).
+- `ProductImage.jsx` — Loads `/trama/{id}.webp` with editorial serif `TRAMA` fallback.
+- `StatusBadge.jsx` — Desaturated semantic status pills (`Delivered`, `Shipped`, `Pending`, `Cancelled`, `Low Stock`, `Out of Stock`).
+- `TableHead.jsx` — Standard uppercase-free muted table header row (`bg-canvas text-muted`).
+
+### Storefront (`frontend/src/pages/StorefrontPage.jsx` + `src/components/store/`)
+- `AnnouncementBar.jsx`, `StoreHeader.jsx`, `HeroSection.jsx`, `CatalogSection.jsx`, `ProductCard.jsx`, `StoreFooter.jsx`
+- Interactive Modals/Drawers: `QuickViewModal.jsx`, `CartDrawer.jsx`, `CheckoutModal.jsx`, `OrderConfirmationModal.jsx`, `SearchModal.jsx`, `AccountModal.jsx`
+
+### Studio Admin (`frontend/src/pages/AdminDashboardPage.jsx` + `src/components/admin/`)
+- `AdminLoginGate.jsx` — Quiet-luxury Admin-Only 2FA Sign-In gate (Step 1: `.env` credentials + hidden honeypot + Layer 1 SVG/Turnstile Captcha + progressive ban countdown; Step 2: 6-digit Resend Email OTP verification).
+- `AdminSidebar.jsx`, `AdminTopbar.jsx`, `KpiGrid.jsx`, `RevenueChart.jsx`, `OrdersTable.jsx`, `ProductsVariantsGrid.jsx`, `CustomersTable.jsx`, `CouponsSection.jsx`, `AuditLogSection.jsx`, `SettingsSection.jsx`
+- Interactive Modals: `VariantManagerModal.jsx`, `OrderDetailModal.jsx`, `AdminUtilityModals.jsx`
+
+### Security Utilities & API (`frontend/src/utils/` & `frontend/src/services/`)
+- `utils/deviceId.js` — Stateless, deterministic `generateDeviceId()` computing a 64-hex SHA-256 fingerprint on demand from hardware/OS/WebGL/Canvas signals (**ZERO `localStorage`/`sessionStorage`/cookie storage**).
+- `services/authApi.js` — Auth & security API client (`credentials: 'include'`, attaches fresh `X-Device-Id`, `X-Client-Dwell-Ms`, and `X-Requested-With: TRAMA-Studio`).
+
+### Assets
+- **Brand Logos (`frontend/src/image/`):** `Logo.Light.png`, `Logo-Dark.png` (originals, 2048×2048), plus `logo-light-trimmed.png` (32 KB, 480×116) & `logo-dark-trimmed.png` (23 KB, 480×116) used in production.
+- **Photography (`frontend/public/trama/`):** `campaign.webp`, `blazer.webp`, `knit.webp`, `dress.webp`, `coat.webp` (sourced directly from Figma Make `Q5DO4N1cbFBJv2CB7Tgcy6`).
+
+---
+
+## 3. Solved Technical Pitfalls (Do Not Regress!)
+1. **MUI v7 + Tailwind CSS v4 Layer Ordering:**
+   - *Symptom:* Tailwind's `@layer base` `input { opacity: 1 }` overrode MUI's `@layer mui` `.MuiSelect-nativeInput { opacity: 0 }`, causing raw values (`"30"`, `"Delivered"`) to overlap behind select labels.
+   - *Fix:* `frontend/index.html` declares `<style>@layer theme, base, mui, components, utilities;</style>` immediately followed by `<meta name="emotion-insertion-point" content="" />`, and `ThemeContext.jsx` renders `<GlobalStyles styles="@layer theme, base, mui, components, utilities;" />` inside `<StyledEngineProvider enableCssLayer>`.
+2. **MUI `<Select>` inside Native `<dialog>`:**
+   - *Symptom:* Portaled MUI menus render behind the browser's `<dialog>` top layer.
+   - *Fix:* Pass `MenuProps={{ disablePortal: true }}` (as in `OrderDetailModal.jsx`) with explicit border and theme-aware `boxShadow`.
+3. **Native `<select>` Double Arrows:**
+   - *Fix:* Use `FilterSelect` (MUI `<Select>`) instead of native `<select>` so dropdown chevrons and popups match TRAMA across Light/Dark themes and all OS/browsers.
+4. **Stock Number Input Alignment in `VariantManagerModal.jsx`:**
+   - *Symptom:* Reusing `UI_CLASSES.input` (`w-full`) alongside `StatusBadge` inside flex rows caused inconsistent input widths.
+   - *Fix:* Use fixed `w-20 shrink-0` instead of `w-full` on inline variant stock inputs.
+5. **Logo Padding & Payload Size:**
+   - *Symptom:* Original `Logo.Light.png` / `Logo-Dark.png` are 2048×2048 with ~83% transparent padding (~3.6 MB each).
+   - *Fix:* Trimmed & resized via high-quality bicubic downsampling to `480×116` (`logo-light-trimmed.png` / `logo-dark-trimmed.png`, ~23–32 KB) while preserving originals untouched.
+6. **Windows Node v24 TLS during `npm install`:**
+   - *Note:* If `npm install` fails with `UNABLE_TO_VERIFY_LEAF_SIGNATURE` on this machine, run with `$env:NODE_OPTIONS='--use-system-ca'`.
+
+---
+
+## 4. Changelog & Design Decision Log
+- **2026-12-29 — Initial TRAMA Frontend Build (Figma Make Parity):**
+  - Implemented full Storefront + Studio Admin in React 19 + Tailwind CSS v4 + MUI v7 matching Figma Make `TRAMA-Fashion-Store`.
+  - Verified Light Mode (`#f8f7f4`), Deep Black Dark Mode (`#090909`), Cart -> `ATELIER10` Promo -> Checkout -> `#TR-1049` Order Confirmation -> Admin Overview & Variant Stock sync with zero console/network errors.
+- **2026-12-29 — Created TRAMA Frontend Agent, Craft Skill & Memory System:**
+  - Established `frontend/AGENTS.md`, `frontend/MEMORY.md`, `.agents/agents/trama-frontend-agent.md`, and `.agents/skills/trama-frontend-craft/` synthesizing anti-AI-slop design craft principles from Hallmark, Unslop, Astryx, Hairline, and 21st.dev Magic MCP.
+
+- **2026-12-29 — Phase 1 Admin 2FA Login Gate & Stateless Device ID:**
+  - Added stateless `generateDeviceId()` (`src/utils/deviceId.js`, zero browser storage) and `src/services/authApi.js`.
+  - Added TRAMA-styled `AdminLoginGate.jsx` (Step 1 Captcha + Honeypot + Credentials -> Step 2 6-digit Email OTP + live Progressive Ban countdown) gating `AdminDashboardPage.jsx` behind `/api/v1/auth/me` with Sign Out support in `AdminSidebar.jsx`.
+  - Fixed `AdminLoginGate.jsx` error persistence: `loadCaptcha({ clearError: false })` preserves visible muted-crimson generic auth error alert while silently refreshing Captcha after failed attempts.
+  - Hardened Cloudflare Turnstile React 19 StrictMode lifecycle in `AdminLoginGate.jsx` with proper unmount cleanup, ready/error status indicator, and submit gate until `turnstileToken` is issued.
+  - Added `LogoutOutlined`, `RefreshOutlined`, and `ShieldOutlined` icons to `AppIcon.jsx`.
+
+---
+
+## 5. Planned Next Updates (Backlog Notes)
+- Connect Storefront & Studio Admin to real `backend/` API endpoints (replacing demo `StoreContext` state).
+- Add real server-enforced Admin authentication & RBAC route protection before exposing Studio Admin in production.
+- Expand product gallery (multi-angle photography per color variant) and dedicated Product Detail Page (`/product/:slug`) if routing is upgraded to React Router.
