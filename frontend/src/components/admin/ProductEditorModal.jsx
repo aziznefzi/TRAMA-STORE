@@ -5,14 +5,38 @@ import {
   PRODUCT_CATEGORIES,
   PRODUCT_TYPES,
   UI_CLASSES,
+  getProductColorHex,
 } from '../../data/catalog'
 import { storeApi } from '../../services/storeApi'
 import AppIcon from '../common/AppIcon'
-import ColorSwatch from '../common/ColorSwatch'
 import ProductImage from '../common/ProductImage'
 import TramaDialog from '../common/TramaDialog'
 
-const ALL_COLORS = Object.keys(COLOR_HEX)
+const COLOR_PRESETS = Object.entries(COLOR_HEX)
+
+function buildInitialImages(product) {
+  if (!product) return []
+  if (Array.isArray(product.images) && product.images.length > 0) {
+    return product.images.map((img, idx) => ({
+      uid: img.id || `img-${idx}`,
+      url: img.url,
+      color: img.color,
+      colorHex: getProductColorHex(product, img.color),
+    }))
+  }
+  if (product.imageUrl) {
+    const firstColor = product.colors?.[0] || 'Charcoal'
+    return [
+      {
+        uid: 'img-0',
+        url: product.imageUrl,
+        color: firstColor,
+        colorHex: getProductColorHex(product, firstColor),
+      },
+    ]
+  }
+  return []
+}
 
 export default function ProductEditorModal() {
   const { editingProduct, setEditingProduct, createProduct, editProduct } = useStore()
@@ -39,53 +63,139 @@ function ProductEditorForm({ mode, product, onClose, onCreate, onEdit }) {
   const [price, setPrice] = useState(product ? String(product.price) : '')
   const [badge, setBadge] = useState(product?.badge || '')
   const [note, setNote] = useState(product?.note || '')
-  const [colors, setColors] = useState(product?.colors?.length ? product.colors : ['Charcoal'])
   const [defaultStock, setDefaultStock] = useState('6')
 
-  // Dual image source: upload from device OR external/local URL
-  const [imageMode, setImageMode] = useState(
-    product?.imageUrl?.startsWith('https://') ? 'url' : 'upload',
-  )
-  const [imageUrl, setImageUrl] = useState(product?.imageUrl || '')
+  // Unlimited color-linked images gallery
+  const [images, setImages] = useState(() => buildInitialImages(product))
+
+  // Draft controls for adding the next image(s)
+  const [draftColor, setDraftColor] = useState('Charcoal')
+  const [draftHex, setDraftHex] = useState(COLOR_HEX.Charcoal)
+  const [imageMode, setImageMode] = useState('upload') // 'upload' | 'url'
+  const [draftUrl, setDraftUrl] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [uploadMeta, setUploadMeta] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
-  const toggleColor = (color) => {
-    setColors((prev) =>
-      prev.includes(color)
-        ? prev.length > 1
-          ? prev.filter((c) => c !== color)
-          : prev
-        : [...prev, color],
-    )
+  const selectPresetColor = (colorName, hex) => {
+    setDraftColor(colorName)
+    setDraftHex(hex)
   }
 
-  const handleFileChange = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+  const handleFilesUpload = async (e) => {
+    const files = Array.from(e.target.files || [])
+    e.target.value = ''
+    if (!files.length) return
+
+    const cleanColor = draftColor.trim()
+    if (cleanColor.length < 2) {
+      setError('Enter a color name (at least 2 characters) before uploading.')
+      return
+    }
+    if (images.length + files.length > 30) {
+      setError('A product can have at most 30 images.')
+      return
+    }
+
     setError('')
     setUploading(true)
-    setUploadMeta('')
     try {
-      const saved = await storeApi.uploadProductImage(file)
-      setImageUrl(saved.imageUrl)
-      setUploadMeta(`${file.name} (${Math.max(1, Math.round(saved.bytes / 1024))} KB)`)
+      const uploaded = []
+      for (const file of files) {
+        const saved = await storeApi.uploadProductImage(file)
+        uploaded.push({
+          uid: `up-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          url: saved.imageUrl,
+          color: cleanColor,
+          colorHex: draftHex,
+        })
+      }
+      setImages((prev) => [...prev, ...uploaded])
     } catch (err) {
       setError(err.message || 'Image upload failed.')
     } finally {
       setUploading(false)
-      e.target.value = ''
     }
   }
+
+  const handleAddUrlImage = () => {
+    const trimmedUrl = draftUrl.trim()
+    const cleanColor = draftColor.trim()
+    setError('')
+
+    if (cleanColor.length < 2) {
+      setError('Enter a color name (at least 2 characters) for this image.')
+      return
+    }
+    if (!trimmedUrl) {
+      setError('Paste an HTTPS image URL first.')
+      return
+    }
+    if (images.length >= 30) {
+      setError('A product can have at most 30 images.')
+      return
+    }
+
+    setImages((prev) => [
+      ...prev,
+      {
+        uid: `url-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        url: trimmedUrl,
+        color: cleanColor,
+        colorHex: draftHex,
+      },
+    ])
+    setDraftUrl('')
+  }
+
+  const updateImageColor = (uid, nextColor, nextHex) => {
+    setImages((prev) =>
+      prev.map((img) =>
+        img.uid === uid
+          ? {
+              ...img,
+              color: nextColor,
+              colorHex: nextHex ?? COLOR_HEX[nextColor] ?? img.colorHex,
+            }
+          : img,
+      ),
+    )
+  }
+
+  const promoteToPrimary = (uid) => {
+    setImages((prev) => {
+      const idx = prev.findIndex((i) => i.uid === uid)
+      if (idx <= 0) return prev
+      const copy = [...prev]
+      const [chosen] = copy.splice(idx, 1)
+      copy.unshift(chosen)
+      return copy
+    })
+  }
+
+  const removeImage = (uid) => {
+    setImages((prev) => prev.filter((img) => img.uid !== uid))
+  }
+
+  const distinctColors = Array.from(new Set(images.map((i) => i.color.trim()).filter(Boolean)))
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
 
-    if (!imageUrl.trim()) {
-      setError('Please upload a product image from your device or paste an HTTPS image URL.')
+    if (!images.length) {
+      setError('Add at least one product image with its color before saving.')
+      return
+    }
+
+    const sanitizedImages = images.map((img) => ({
+      url: img.url.trim(),
+      color: img.color.trim(),
+      colorHex: /^#[0-9a-f]{6}$/i.test(img.colorHex) ? img.colorHex : '#171717',
+    }))
+
+    if (sanitizedImages.some((img) => !img.url || img.color.length < 2)) {
+      setError('Every image must have a valid URL and a color name (min 2 chars).')
       return
     }
 
@@ -102,10 +212,9 @@ function ProductEditorForm({ mode, product, onClose, onCreate, onEdit }) {
         category,
         type,
         price: numericPrice,
-        imageUrl: imageUrl.trim(),
+        images: sanitizedImages,
         badge: badge.trim(),
         note: note.trim(),
-        colors,
       }
 
       if (isEdit) {
@@ -129,7 +238,8 @@ function ProductEditorForm({ mode, product, onClose, onCreate, onEdit }) {
       close={onClose}
       kind="wide"
     >
-      <form onSubmit={handleSubmit} className="grid gap-6 p-6 md:grid-cols-[1.25fr_0.95fr]">
+      <form onSubmit={handleSubmit} className="grid gap-6 p-6 lg:grid-cols-[1fr_1.15fr]">
+        {/* Left Column: Core Garment Details */}
         <div className="space-y-4">
           {error && (
             <div
@@ -228,26 +338,10 @@ function ProductEditorForm({ mode, product, onClose, onCreate, onEdit }) {
             )}
           </div>
 
-          <div>
-            <p className="text-sm text-ink">
-              Available Colors <span className="text-muted">({colors.join(', ')})</span>
-            </p>
-            <div className="mt-1 flex flex-wrap items-center">
-              {ALL_COLORS.map((color) => (
-                <ColorSwatch
-                  key={color}
-                  value={color}
-                  selected={colors.includes(color)}
-                  onClick={() => toggleColor(color)}
-                />
-              ))}
-            </div>
-          </div>
-
           <label className="block text-sm text-ink">
             Editorial Description
             <textarea
-              rows={3}
+              rows={4}
               maxLength={600}
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -255,73 +349,207 @@ function ProductEditorForm({ mode, product, onClose, onCreate, onEdit }) {
               className={`${UI_CLASSES.input} mt-2 py-2`}
             />
           </label>
+
+          <div className="border-t border-line pt-4 text-xs text-muted">
+            <p>
+              Assigned colors ({distinctColors.length}):{' '}
+              <span className="text-ink">
+                {distinctColors.length ? distinctColors.join(', ') : 'None yet — add an image'}
+              </span>
+            </p>
+            <p className="mt-1">
+              Shoppers switch garment photography by clicking each color swatch on the storefront.
+            </p>
+          </div>
         </div>
 
-        {/* Right Column: Dual Image Source (Device Upload OR Image URL) + Preview */}
+        {/* Right Column: Unlimited Color-Linked Photography Gallery */}
         <div className="flex flex-col border border-line bg-panel p-4">
-          <p className="text-xs font-semibold tracking-[.16em] text-earth uppercase">
-            Product Imagery
-          </p>
-
-          <div className="mt-3 grid grid-cols-2 border border-line bg-paper p-0.5">
-            <button
-              type="button"
-              onClick={() => setImageMode('upload')}
-              className={`inline-flex min-h-11 items-center justify-center gap-1.5 text-xs font-medium transition ${
-                imageMode === 'upload' ? 'bg-panel text-earth' : 'text-muted hover:text-ink'
-              }`}
-            >
-              <AppIcon name="upload" size={16} />
-              Upload Device
-            </button>
-            <button
-              type="button"
-              onClick={() => setImageMode('url')}
-              className={`inline-flex min-h-11 items-center justify-center gap-1.5 text-xs font-medium transition ${
-                imageMode === 'url' ? 'bg-panel text-earth' : 'text-muted hover:text-ink'
-              }`}
-            >
-              <AppIcon name="link" size={16} />
-              Image URL
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold tracking-[.16em] text-earth uppercase">
+              Color Photography Gallery
+            </p>
+            <span className="text-xs text-muted">{images.length} / 30 images</span>
           </div>
 
-          {imageMode === 'upload' ? (
-            <div className="mt-3">
-              <label className="flex min-h-20 cursor-pointer flex-col items-center justify-center border border-dashed border-line bg-paper px-4 py-4 text-center text-xs text-muted transition hover:border-earth hover:text-ink">
-                <AppIcon name="upload" size={20} className="mb-1 text-earth" />
+          {/* Step 1: Pick or type the color for the next image(s) */}
+          <div className="mt-3 space-y-2 border border-line bg-paper p-3">
+            <p className="text-xs font-medium text-ink">1. Choose color for the image</p>
+            <div className="flex flex-wrap gap-1.5">
+              {COLOR_PRESETS.map(([presetName, presetHex]) => {
+                const active = draftColor.toLowerCase() === presetName.toLowerCase()
+                return (
+                  <button
+                    key={presetName}
+                    type="button"
+                    onClick={() => selectPresetColor(presetName, presetHex)}
+                    className={`inline-flex min-h-9 items-center gap-1.5 border px-2.5 text-xs transition ${
+                      active
+                        ? 'border-ink bg-panel font-medium text-ink'
+                        : 'border-line bg-paper text-muted hover:text-ink'
+                    }`}
+                  >
+                    <span
+                      className="size-3 rounded-full border border-[#8b8276]"
+                      style={{ background: presetHex }}
+                    />
+                    {presetName}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="grid grid-cols-[1fr_auto] items-center gap-2 pt-1">
+              <input
+                type="text"
+                aria-label="Color name for image"
+                value={draftColor}
+                maxLength={40}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setDraftColor(val)
+                  if (COLOR_HEX[val]) setDraftHex(COLOR_HEX[val])
+                }}
+                placeholder="Color name (e.g. Charcoal, Olive)"
+                className={UI_CLASSES.input}
+              />
+              <label
+                className="flex min-h-11 cursor-pointer items-center gap-2 border border-line bg-paper px-2.5 text-xs text-muted"
+                title="Pick swatch hex color"
+              >
+                <input
+                  type="color"
+                  aria-label="Swatch hex color"
+                  value={draftHex}
+                  onChange={(e) => setDraftHex(e.target.value)}
+                  className="size-6 cursor-pointer border-0 bg-transparent p-0"
+                />
+                <span className="font-mono">{draftHex}</span>
+              </label>
+            </div>
+
+            {/* Step 2: Upload from Device OR Paste URL */}
+            <p className="pt-2 text-xs font-medium text-ink">2. Attach image(s) for “{draftColor || 'color'}”</p>
+            <div className="grid grid-cols-2 border border-line bg-paper p-0.5">
+              <button
+                type="button"
+                onClick={() => setImageMode('upload')}
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 text-xs font-medium transition ${
+                  imageMode === 'upload' ? 'bg-panel text-earth' : 'text-muted hover:text-ink'
+                }`}
+              >
+                <AppIcon name="upload" size={15} />
+                Upload Device
+              </button>
+              <button
+                type="button"
+                onClick={() => setImageMode('url')}
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 text-xs font-medium transition ${
+                  imageMode === 'url' ? 'bg-panel text-earth' : 'text-muted hover:text-ink'
+                }`}
+              >
+                <AppIcon name="link" size={15} />
+                Image URL
+              </button>
+            </div>
+
+            {imageMode === 'upload' ? (
+              <label className="flex min-h-16 cursor-pointer flex-col items-center justify-center border border-dashed border-line bg-canvas px-3 py-3 text-center text-xs text-muted transition hover:border-earth hover:text-ink">
+                <AppIcon name="upload" size={18} className="mb-1 text-earth" />
                 <span className="font-medium text-ink">
-                  {uploading ? 'Uploading & verifying image…' : 'Choose JPEG, PNG, or WebP (max 5 MB)'}
+                  {uploading
+                    ? 'Uploading & verifying image(s)…'
+                    : 'Select one or multiple JPEG / PNG / WebP files'}
                 </span>
-                {uploadMeta && <span className="mt-1 text-earth">{uploadMeta}</span>}
                 <input
                   type="file"
+                  multiple
                   accept="image/jpeg,image/png,image/webp"
                   disabled={uploading}
-                  onChange={handleFileChange}
+                  onChange={handleFilesUpload}
                   className="sr-only"
                 />
               </label>
-            </div>
-          ) : (
-            <label className="mt-3 block text-xs text-ink">
-              Direct Image URL (HTTPS)
-              <input
-                type="url"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="https://images.example.com/garment.jpg"
-                className={`${UI_CLASSES.input} mt-1.5`}
-              />
-            </label>
-          )}
+            ) : (
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={draftUrl}
+                  onChange={(e) => setDraftUrl(e.target.value)}
+                  placeholder="https://images.example.com/garment.jpg"
+                  className={UI_CLASSES.input}
+                />
+                <button
+                  type="button"
+                  onClick={handleAddUrlImage}
+                  className={`${UI_CLASSES.outline} shrink-0`}
+                >
+                  <AppIcon name="plus" size={16} />
+                  Add
+                </button>
+              </div>
+            )}
+          </div>
 
-          <div className="mt-4 overflow-hidden border border-line bg-paper">
-            <ProductImage
-              src={imageUrl}
-              alt={name || 'Product preview'}
-              className="aspect-[4/5] max-h-[280px] w-full object-cover object-top"
-            />
+          {/* Added Images List */}
+          <div className="mt-3 max-h-[260px] space-y-2 overflow-y-auto pr-1">
+            {images.map((img, idx) => (
+              <div
+                key={img.uid}
+                className="flex items-center gap-3 border border-line bg-paper p-2.5 text-xs"
+              >
+                <ProductImage
+                  src={img.url}
+                  alt={`${name || 'Product'} — ${img.color}`}
+                  className="h-16 w-12 shrink-0 object-cover object-top"
+                />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label={`Hex color for image ${idx + 1}`}
+                      value={img.colorHex}
+                      onChange={(e) => updateImageColor(img.uid, img.color, e.target.value)}
+                      className="size-5 shrink-0 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                    <input
+                      type="text"
+                      aria-label={`Color name for image ${idx + 1}`}
+                      value={img.color}
+                      maxLength={40}
+                      onChange={(e) => updateImageColor(img.uid, e.target.value)}
+                      className="min-h-8 w-full border border-line bg-canvas px-2 text-xs text-ink"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                    <span>{idx === 0 ? 'Primary cover photo' : `Photo #${idx + 1}`}</span>
+                    {idx > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => promoteToPrimary(img.uid)}
+                        className="text-earth hover:underline"
+                      >
+                        Set as cover
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`Remove ${img.color} image`}
+                  onClick={() => removeImage(img.uid)}
+                  className="inline-flex size-9 shrink-0 items-center justify-center text-[#783d37] hover:bg-panel"
+                >
+                  <AppIcon name="trash" size={16} />
+                </button>
+              </div>
+            ))}
+
+            {!images.length && (
+              <p className="border border-dashed border-line bg-paper p-5 text-center text-xs text-muted">
+                No images added yet. Choose a color above and upload from your device or add a URL.
+              </p>
+            )}
           </div>
 
           <div className="mt-auto flex items-center justify-end gap-2 pt-5">
@@ -330,7 +558,7 @@ function ProductEditorForm({ mode, product, onClose, onCreate, onEdit }) {
             </button>
             <button
               type="submit"
-              disabled={submitting || uploading}
+              disabled={submitting || uploading || !images.length}
               className={UI_CLASSES.primary}
             >
               {submitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create product'}

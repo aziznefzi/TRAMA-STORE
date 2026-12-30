@@ -2,12 +2,21 @@ import { useState } from 'react'
 import { useStore } from '../../context/StoreContext'
 import { UI_CLASSES, formatDate, formatMoney } from '../../data/catalog'
 import AppIcon from '../common/AppIcon'
+import EmptyState from '../common/EmptyState'
 import StatusBadge from '../common/StatusBadge'
 import TableHead from '../common/TableHead'
 
 export default function OrdersTable() {
-  const { section, selectSection, tableOrders, setOrderDetail, acceptOrder, deleteOrder } =
-    useStore()
+  const {
+    section,
+    selectSection,
+    tableOrders,
+    setOrderDetail,
+    acceptOrder,
+    deleteOrder,
+    refreshAdminWorkspace,
+    adminLoading,
+  } = useStore()
   const [busyId, setBusyId] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState('')
 
@@ -36,23 +45,35 @@ export default function OrdersTable() {
 
   return (
     <section className="mt-5 border border-line bg-paper">
-      <div className="flex items-center justify-between gap-3 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <h2 className="font-serif text-3xl">
           {section === 'Overview' ? 'Recent Orders' : 'All Orders'}
         </h2>
-        {section === 'Overview' && (
+        <div className="flex items-center gap-3">
           <button
             type="button"
-            className="inline-flex min-h-11 items-center gap-2 text-sm text-earth hover:underline"
-            onClick={() => selectSection('Orders')}
+            disabled={adminLoading}
+            className={UI_CLASSES.outline}
+            onClick={() => refreshAdminWorkspace()}
           >
-            View all <AppIcon name="arrow" size={16} />
+            <AppIcon name="refresh" size={16} />
+            Refresh
           </button>
-        )}
+          {section === 'Overview' && (
+            <button
+              type="button"
+              className="inline-flex min-h-11 items-center gap-2 text-sm text-earth hover:underline"
+              onClick={() => selectSection('Orders')}
+            >
+              View all <AppIcon name="arrow" size={16} />
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-sm">
+      {tableOrders.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] text-left text-sm">
           <TableHead
             cols={[
               'Order',
@@ -150,10 +171,18 @@ export default function OrdersTable() {
             })}
           </tbody>
         </table>
-        {!tableOrders.length && (
-          <p className="p-5 text-sm text-muted">No orders yet. New storefront orders appear here immediately.</p>
-        )}
       </div>
+      ) : (
+        <div className="border-t border-line">
+          <EmptyState
+            bordered={false}
+            message="No orders right now."
+            detail="Incoming customer orders will appear here once placed."
+            onRefresh={() => refreshAdminWorkspace()}
+            refreshing={adminLoading}
+          />
+        </div>
+      )}
     </section>
   )
 }

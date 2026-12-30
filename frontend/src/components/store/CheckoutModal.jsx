@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useStore } from '../../context/StoreContext'
-import { UI_CLASSES, formatMoney, variantKey } from '../../data/catalog'
+import { UI_CLASSES, formatMoney, getProductImageForColor, variantKey } from '../../data/catalog'
 import AppIcon from '../common/AppIcon'
 import FormField from '../common/FormField'
 import ProductImage from '../common/ProductImage'
@@ -114,7 +114,7 @@ export default function CheckoutModal() {
                 >
                   <ProductImage
                     id={product.slug || product.id}
-                    src={product.imageUrl}
+                    src={getProductImageForColor(product, item.color)}
                     alt={product.name}
                     className="h-[62px] w-11 shrink-0 object-cover object-top"
                   />

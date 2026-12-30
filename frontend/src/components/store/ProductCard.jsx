@@ -1,11 +1,23 @@
-import { useState } from 'react'
-import { formatMoney } from '../../data/catalog'
+import { useEffect, useState } from 'react'
+import {
+  formatMoney,
+  getProductColorHex,
+  getProductImageForColor,
+} from '../../data/catalog'
 import AppIcon from '../common/AppIcon'
 import ColorSwatch from '../common/ColorSwatch'
 import ProductImage from '../common/ProductImage'
 
 export default function ProductCard({ product, onOpen }) {
-  const [color, setColor] = useState(product.colors[0])
+  const [color, setColor] = useState(product.colors?.[0] || '')
+
+  useEffect(() => {
+    if (!product.colors?.includes(color)) {
+      setColor(product.colors?.[0] || '')
+    }
+  }, [product.colors, color])
+
+  const activeImageUrl = getProductImageForColor(product, color)
 
   return (
     <article className="group min-w-0">
@@ -18,8 +30,8 @@ export default function ProductCard({ product, onOpen }) {
         >
           <ProductImage
             id={product.slug || product.id}
-            src={product.imageUrl}
-            alt={product.name}
+            src={activeImageUrl}
+            alt={`${product.name} — ${color}`}
             className="aspect-[4/5] w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.035]"
           />
         </button>
@@ -56,11 +68,12 @@ export default function ProductCard({ product, onOpen }) {
 
       <div className="-mt-1 text-sm text-muted">{product.type}</div>
 
-      <div className="-ml-2 flex">
-        {product.colors.map((c) => (
+      <div className="-ml-2 flex flex-wrap">
+        {(product.colors || []).map((c) => (
           <ColorSwatch
             key={c}
             value={c}
+            hex={getProductColorHex(product, c)}
             selected={color === c}
             onClick={() => setColor(c)}
           />

@@ -20,13 +20,14 @@ function createMockDb() {
   const sessions = new Map()
   const auditLogs = []
   const products = new Map()
+  const productImages = new Map()
   const variants = new Map()
   const orders = new Map()
   const coupons = new Map()
   let forceBanLookupFailure = false
 
   const api = {
-    _state: { bans, challenges, sessions, auditLogs, products, variants, orders, coupons },
+    _state: { bans, challenges, sessions, auditLogs, products, productImages, variants, orders, coupons },
     _setForceBanLookupFailure(flag) {
       forceBanLookupFailure = flag
     },
@@ -206,6 +207,9 @@ function createMockDb() {
         if (where?.type) rows = rows.filter((p) => p.type === where.type)
         return rows.map((p) => ({
           ...p,
+          ...(include?.images
+            ? { images: Array.from(productImages.values()).filter((i) => i.productId === p.id) }
+            : {}),
           ...(include?.variants
             ? { variants: Array.from(variants.values()).filter((v) => v.productId === p.id) }
             : {}),
@@ -223,6 +227,9 @@ function createMockDb() {
         if (!found) return null
         return {
           ...found,
+          ...(include?.images
+            ? { images: Array.from(productImages.values()).filter((i) => i.productId === found.id) }
+            : {}),
           ...(include?.variants
             ? { variants: Array.from(variants.values()).filter((v) => v.productId === found.id) }
             : {}),
@@ -233,6 +240,9 @@ function createMockDb() {
         if (!found) return null
         return {
           ...found,
+          ...(include?.images
+            ? { images: Array.from(productImages.values()).filter((i) => i.productId === found.id) }
+            : {}),
           ...(include?.variants
             ? { variants: Array.from(variants.values()).filter((v) => v.productId === found.id) }
             : {}),
@@ -241,9 +251,18 @@ function createMockDb() {
       async create({ data, include }) {
         const now = new Date()
         const id = `prod_${seq++}`
-        const { variants: variantNested, ...rest } = data
+        const { variants: variantNested, images: imageNested, ...rest } = data
         const rec = { id, isActive: true, createdAt: now, updatedAt: now, ...rest }
         products.set(id, rec)
+        const createdImages = []
+        if (imageNested?.create) {
+          for (const img of imageNested.create) {
+            const iid = `pimg_${seq++}`
+            const iRec = { id: iid, productId: id, createdAt: now, ...img }
+            productImages.set(iid, iRec)
+            createdImages.push(iRec)
+          }
+        }
         const createdVariants = []
         if (variantNested?.create) {
           for (const v of variantNested.create) {
@@ -253,7 +272,11 @@ function createMockDb() {
             createdVariants.push(vRec)
           }
         }
-        return include?.variants ? { ...rec, variants: createdVariants } : rec
+        return {
+          ...rec,
+          ...(include?.images ? { images: createdImages } : {}),
+          ...(include?.variants ? { variants: createdVariants } : {}),
+        }
       },
       async update({ where, data }) {
         const rec = products.get(where.id)
@@ -265,10 +288,31 @@ function createMockDb() {
       async delete({ where }) {
         const rec = products.get(where.id)
         products.delete(where.id)
+        for (const [iid, img] of productImages.entries()) {
+          if (img.productId === where.id) productImages.delete(iid)
+        }
         for (const [vid, v] of variants.entries()) {
           if (v.productId === where.id) variants.delete(vid)
         }
         return rec
+      },
+    },
+    productImage: {
+      async create({ data }) {
+        const iid = `pimg_${seq++}`
+        const rec = { id: iid, createdAt: new Date(), ...data }
+        productImages.set(iid, rec)
+        return rec
+      },
+      async deleteMany({ where }) {
+        let count = 0
+        for (const [iid, img] of productImages.entries()) {
+          if (!where.productId || img.productId === where.productId) {
+            productImages.delete(iid)
+            count += 1
+          }
+        }
+        return { count }
       },
     },
     productVariant: {
@@ -1167,12 +1211,17 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
           category: 'Men',
           type: 'Outerwear',
           price: 300,
-          imageUrl: uploadJson.data.imageUrl,
-          colors: ['Charcoal'],
+          images: [
+            { url: uploadJson.data.imageUrl, color: 'Charcoal', colorHex: '#272826' },
+            { url: 'https://images.unsplash.com/photo-1539533018447-63fcce2678e3', color: 'Forest Olive', colorHex: '#4f5946' },
+          ],
           defaultStock: 5,
         },
       })
       assert.equal(createdProd.status, 201)
+      assert.equal(createdProd.json.data.product.images.length, 2)
+      assert.deepEqual(createdProd.json.data.product.colors, ['Charcoal', 'Forest Olive'])
+      assert.equal(createdProd.json.data.product.colorHexMap['Forest Olive'], '#4f5946')
       const prodId = createdProd.json.data.product.id
 
       // 5. Checkout spam bot tripping honeypot gets SEVERE DEVICE + NETWORK ban & is blocked from catalog too!

@@ -1,5 +1,5 @@
 import { useStore } from '../../context/StoreContext'
-import { UI_CLASSES, formatMoney, variantKey } from '../../data/catalog'
+import { UI_CLASSES, formatMoney, getProductImageForColor, variantKey } from '../../data/catalog'
 import AppIcon from '../common/AppIcon'
 import ProductImage from '../common/ProductImage'
 import TramaDialog from '../common/TramaDialog'
@@ -59,7 +59,7 @@ export default function CartDrawer() {
                   >
                     <ProductImage
                       id={product.slug || product.id}
-                      src={product.imageUrl}
+                      src={getProductImageForColor(product, item.color)}
                       alt={product.name}
                       className="h-29 w-[77px] shrink-0 object-cover object-top"
                     />

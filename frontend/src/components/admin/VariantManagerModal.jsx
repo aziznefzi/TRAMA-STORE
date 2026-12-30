@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useStore } from '../../context/StoreContext'
-import { COLOR_HEX, UI_CLASSES, formatMoney } from '../../data/catalog'
+import { UI_CLASSES, formatMoney, getProductColorHex } from '../../data/catalog'
 import StatusBadge from '../common/StatusBadge'
 import TableHead from '../common/TableHead'
 import TramaDialog from '../common/TramaDialog'
@@ -41,7 +41,7 @@ export default function VariantManagerModal() {
                     <td className="px-5 py-2">
                       <span
                         className="inline-block size-3 rounded-full border border-[#8b8276]"
-                        style={{ background: COLOR_HEX[c] || '#171717' }}
+                        style={{ background: getProductColorHex(p, c) }}
                       />{' '}
                       {c}
                     </td>

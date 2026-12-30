@@ -102,6 +102,11 @@
   - Added `AnalyticsBreakdown.jsx` (Order Status Breakdown, Top Performing Pieces, and Live Security Shield telemetry) paired with API-driven `KpiGrid.jsx` and `RevenueChart.jsx`.
   - Added `ProductEditorModal.jsx` & upgraded `ProductsVariantsGrid.jsx` for full Product Add / Edit / Delete + Variant Stock sync, featuring a dual **Upload from Device** (magic-byte verified binary upload) OR **Image URL** selector with live `aspect-[4/5]` preview.
   - Stabilized `deviceId.js` (`trama-fp-v2`), added silent refresh in `AdminDashboardPage.jsx`, and added `frontend/vercel.json` security headers (CSP + `X-Frame-Options: DENY`).
+- **2026-12-30 — Zero Demo Data Policy, Empty States + Refresh & Multi-Image Color Gallery:**
+  - Removed ALL mock/fallback demo products, orders, and coupons from `StoreContext.jsx`, `catalog.js`, and backend auto-seeding (`seed.js` removed).
+  - Added reusable `components/common/EmptyState.jsx` with a built-in **Refresh** button across Storefront Catalog, Admin Products, Orders, Customers, Coupons, and Audit Log.
+  - Upgraded `ProductEditorModal.jsx` to support up to 30 color-linked images per product (preset or custom color name + hex swatch, multi-file device upload OR HTTPS URL, cover promotion, and per-photo removal).
+  - Upgraded `ProductCard.jsx`, `QuickViewModal.jsx`, `CartDrawer.jsx`, `CheckoutModal.jsx`, and `ProductsVariantsGrid.jsx` so clicking any color swatch immediately switches the displayed photograph (with thumbnail angle switching inside `QuickViewModal`).
 
 ---
 

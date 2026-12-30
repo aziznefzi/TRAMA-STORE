@@ -57,7 +57,7 @@
 - **`AuthChallenge`:** Pending Step-2 2FA email OTP challenges (`challengeId`, `otpHash`, `deviceHash`, `networkHash`, `attempts`, `maxAttempts`, `expiresAt`, `consumedAt`, `resendCount`, `lastResendAt`).
 - **`AdminSession`:** Active revocable Admin sessions (`refreshTokenHash`, `deviceHash`, `networkHash`, `expiresAt`, `revokedAt`, `lastSeenAt`).
 - **`SecurityAuditLog`:** Immutable security event trail (`eventType`, `severity`, `actorHash`, `deviceHash`, `networkHash`, `requestId`, `metadata`, `createdAt`).
-- **`Product` & `ProductVariant`:** Catalog pieces (`priceCents` integer cents, `imageUrl`, `badge`, `note`) and color/size variants (`sku`, `stock`, unique `[productId, color, size]`).
+- **`Product`, `ProductImage` & `ProductVariant`:** Catalog pieces (`priceCents` integer cents, `badge`, `note`), unlimited color-linked gallery photos (`ProductImage`: `url`, `color`, `colorHex`, `sortOrder`, cascade delete), and color/size variants (`sku`, `stock`, `colorHex`, unique `[productId, color, size]`). **Zero fake/demo data is auto-seeded** — DB starts clean until Admin adds real products.
 - **`Order` & `OrderItem`:** Guest checkout orders (`orderNumber`, `customerName`, `customerEmail`, `customerPhone`, `shippingAddress`, `shippingCity`, `deliveryNotes`, `paymentMethod`, `status`: `PENDING|CONFIRMED|SHIPPED|DELIVERED|CANCELLED`, integer cents totals) with immutable `OrderItem` snapshots (`productName`, `unitPriceCents`, `lineTotalCents`).
 - **`Coupon`:** Promo codes (`code`, `discountPercent`, `isActive`, seeded with `ATELIER10`).
 

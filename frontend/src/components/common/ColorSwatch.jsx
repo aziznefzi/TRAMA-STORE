@@ -1,6 +1,8 @@
 import { COLOR_HEX } from '../../data/catalog'
 
-export default function ColorSwatch({ value, selected, onClick }) {
+export default function ColorSwatch({ value, hex, selected, onClick }) {
+  const fill = hex || COLOR_HEX[value] || '#171717'
+
   return (
     <button
       type="button"
@@ -14,7 +16,7 @@ export default function ColorSwatch({ value, selected, onClick }) {
         className={`size-[17px] rounded-full border border-[#8b8276] ${
           selected ? 'outline outline-1 outline-offset-[3px] outline-ink' : ''
         }`}
-        style={{ background: COLOR_HEX[value] }}
+        style={{ background: fill }}
       />
     </button>
   )

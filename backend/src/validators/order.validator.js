@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ALLOWED_COLORS, ALLOWED_SIZES } from './product.validator.js'
+import { ALLOWED_SIZES, colorNameSchema } from './product.validator.js'
 
 export const ORDER_STATUS_VALUES = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED']
 
@@ -41,7 +41,7 @@ export const createOrderBodySchema = z
         z
           .object({
             productId: z.string().trim().min(2).max(64),
-            color: z.enum(ALLOWED_COLORS),
+            color: colorNameSchema,
             size: z.enum(ALLOWED_SIZES),
             qty: z.coerce.number().int().min(1).max(20),
           })

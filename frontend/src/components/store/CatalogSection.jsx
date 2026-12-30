@@ -2,6 +2,7 @@ import { useStore } from '../../context/StoreContext'
 import { COLOR_HEX, PRODUCT_TYPES, SIZES, UI_CLASSES } from '../../data/catalog'
 import AppIcon from '../common/AppIcon'
 import ColorSwatch from '../common/ColorSwatch'
+import EmptyState from '../common/EmptyState'
 import FilterSelect from '../common/FilterSelect'
 import ProductCard from './ProductCard'
 
@@ -21,9 +22,14 @@ export default function CatalogSection() {
     setSort,
     filtersOpen,
     setFiltersOpen,
+    products,
+    productsLoading,
+    productsError,
+    availableColors,
     visibleProducts,
     hasActiveFilters,
     browse,
+    refreshProducts,
     setQuickProduct,
   } = useStore()
 
@@ -36,6 +42,10 @@ export default function CatalogSection() {
   const subtitle = query
     ? `Pieces matching “${query}”`
     : 'Enduring pieces, designed to be worn on repeat.'
+
+  const colorOptions = availableColors.length
+    ? availableColors
+    : Object.entries(COLOR_HEX)
 
   return (
     <section
@@ -85,7 +95,7 @@ export default function CatalogSection() {
               <summary className="flex min-h-11 list-none items-center gap-2 px-2 text-sm text-ink hover:text-earth">
                 {filterColor || 'Color'} <AppIcon name="down" size={16} />
               </summary>
-              <div className="absolute top-full z-10 flex w-40 flex-wrap border border-line bg-paper p-2">
+              <div className="absolute top-full z-10 flex w-44 flex-wrap border border-line bg-paper p-2">
                 <button
                   type="button"
                   className="min-h-11 w-full text-left text-sm text-ink hover:text-earth"
@@ -96,10 +106,11 @@ export default function CatalogSection() {
                 >
                   All colors
                 </button>
-                {Object.keys(COLOR_HEX).map((colorName) => (
+                {colorOptions.map(([colorName, hex]) => (
                   <ColorSwatch
                     key={colorName}
                     value={colorName}
+                    hex={hex}
                     selected={colorName === filterColor}
                     onClick={() => setFilterColor(colorName)}
                   />
@@ -141,7 +152,11 @@ export default function CatalogSection() {
         </div>
       </div>
 
-      {visibleProducts.length ? (
+      {productsLoading && !products.length ? (
+        <p className="py-20 text-center text-sm tracking-[.12em] text-muted uppercase">
+          Loading garments…
+        </p>
+      ) : visibleProducts.length ? (
         <div className="mt-6 grid grid-cols-1 gap-x-5 gap-y-7 min-[420px]:grid-cols-2 lg:grid-cols-4">
           {visibleProducts.map((product) => (
             <ProductCard
@@ -151,8 +166,29 @@ export default function CatalogSection() {
             />
           ))}
         </div>
+      ) : products.length === 0 ? (
+        <div className="mt-8">
+          <EmptyState
+            message="No garments available right now."
+            detail={
+              productsError ||
+              'The collection is currently empty. Check back soon or refresh.'
+            }
+            onRefresh={refreshProducts}
+            refreshing={productsLoading}
+          />
+        </div>
       ) : (
-        <p className="py-20 text-center text-muted">No pieces match these filters.</p>
+        <div className="mt-8">
+          <EmptyState
+            message="No garments match these filters."
+            detail="Try adjusting your filters or refresh the catalog."
+            onRefresh={refreshProducts}
+            refreshing={productsLoading}
+            actionLabel="Clear filters"
+            onAction={() => browse(group)}
+          />
+        </div>
       )}
     </section>
   )

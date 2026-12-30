@@ -1,9 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
   ORDER_STATUS_TO_API,
-  PRODUCTS as FALLBACK_PRODUCTS,
-  SIZES,
-  dayOffset,
   formatMoney,
   isSameCartItem,
   variantKey,
@@ -12,47 +9,26 @@ import { storeApi } from '../services/storeApi'
 
 const StoreContext = createContext(null)
 
-function normalizeFallbackProducts() {
-  return FALLBACK_PRODUCTS.map((p) => {
-    const variants = p.colors.flatMap((color, colorIdx) =>
-      SIZES.map((size, sizeIdx) => ({
-        id: `${p.id}-${color}-${size}`,
-        color,
-        size,
-        sku: `TR-${p.id.slice(0, 3)}-${color.slice(0, 3)}-${size}`.toUpperCase(),
-        stock: Math.max(0, (p.stock[sizeIdx] ?? 0) - colorIdx),
-      })),
-    )
-    return {
-      ...p,
-      slug: p.id,
-      imageUrl: `/trama/${p.id}.webp`,
-      totalStock: variants.reduce((s, v) => s + v.stock, 0),
-      variants,
-    }
-  })
-}
-
 export function StoreProvider({ children }) {
   const [admin, setAdmin] = useState(() => window.location.hash === '#studio')
   const [section, setSection] = useState('Overview')
   const [collapsed, setCollapsed] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
 
-  // Live backend-backed catalog, orders, analytics, coupons & audit trail
-  const [products, setProducts] = useState(normalizeFallbackProducts)
-  const [productsLoadedFromApi, setProductsLoadedFromApi] = useState(false)
+  // Strictly real PostgreSQL backend data — ZERO hardcoded mock/demo records!
+  const [products, setProducts] = useState([])
+  const [productsLoading, setProductsLoading] = useState(true)
+  const [productsError, setProductsError] = useState('')
   const [cart, setCart] = useState([])
   const [orders, setOrders] = useState([])
   const [analytics, setAnalytics] = useState(null)
   const [audit, setAudit] = useState([])
+  const [coupons, setCoupons] = useState([])
   const [adminLoading, setAdminLoading] = useState(false)
   const [adminFeedback, setAdminFeedback] = useState({ type: '', message: '' })
   const [checkoutError, setCheckoutError] = useState('')
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false)
 
-  const [couponOn, setCouponOn] = useState(true)
-  const [coupons, setCoupons] = useState([{ code: 'ATELIER10', discountPercent: 10, isActive: true }])
   const [promo, setPromo] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState(null) // { code, discountPercent }
   const [promoMessage, setPromoMessage] = useState('')
@@ -84,25 +60,30 @@ export function StoreProvider({ children }) {
   }, [])
 
   const refreshProducts = useCallback(async () => {
+    setProductsLoading(true)
+    setProductsError('')
     try {
       const data = await storeApi.listProducts()
-      if (Array.isArray(data?.products)) {
-        setProducts(data.products)
-        setProductsLoadedFromApi(true)
-      }
-    } catch {
-      // Keep current/fallback catalog when offline
+      setProducts(Array.isArray(data?.products) ? data.products : [])
+    } catch (err) {
+      setProducts([])
+      setProductsError(err.message || 'Unable to load garments right now.')
+    } finally {
+      setProductsLoading(false)
     }
   }, [])
 
-  const refreshAnalytics = useCallback(async (days = period) => {
-    try {
-      const data = await storeApi.getAnalyticsOverview(days)
-      setAnalytics(data)
-    } catch {
-      // Ignore if unauthenticated
-    }
-  }, [period])
+  const refreshAnalytics = useCallback(
+    async (days = period) => {
+      try {
+        const data = await storeApi.getAnalyticsOverview(days)
+        setAnalytics(data)
+      } catch {
+        // Ignore if unauthenticated
+      }
+    },
+    [period],
+  )
 
   const refreshAdminWorkspace = useCallback(
     async (days = period) => {
@@ -116,31 +97,26 @@ export function StoreProvider({ children }) {
           storeApi.listAuditLogs(50),
         ])
 
-        if (Array.isArray(productsRes?.products)) {
-          setProducts(productsRes.products)
-          setProductsLoadedFromApi(true)
-        }
-        if (Array.isArray(ordersRes?.orders)) {
-          setOrders(ordersRes.orders)
-        }
-        if (analyticsRes) {
-          setAnalytics(analyticsRes)
-        }
-        if (Array.isArray(couponsRes?.coupons)) {
-          setCoupons(couponsRes.coupons)
-          const atelier = couponsRes.coupons.find((c) => c.code === 'ATELIER10')
-          if (atelier) setCouponOn(Boolean(atelier.isActive))
-        }
-        if (Array.isArray(logsRes?.logs)) {
-          setAudit(
-            logsRes.logs.map((entry) => ({
-              id: entry.id,
-              text: `${entry.eventType}${entry.metadata?.orderNumber ? ` · #${entry.metadata.orderNumber}` : entry.metadata?.name ? ` · ${entry.metadata.name}` : ''}`,
-              severity: entry.severity,
-              date: entry.createdAt,
-            })),
-          )
-        }
+        setProducts(Array.isArray(productsRes?.products) ? productsRes.products : [])
+        setOrders(Array.isArray(ordersRes?.orders) ? ordersRes.orders : [])
+        setAnalytics(analyticsRes || null)
+        setCoupons(Array.isArray(couponsRes?.coupons) ? couponsRes.coupons : [])
+        setAudit(
+          Array.isArray(logsRes?.logs)
+            ? logsRes.logs.map((entry) => ({
+                id: entry.id,
+                text: `${entry.eventType}${
+                  entry.metadata?.orderNumber
+                    ? ` · #${entry.metadata.orderNumber}`
+                    : entry.metadata?.name
+                      ? ` · ${entry.metadata.name}`
+                      : ''
+                }`,
+                severity: entry.severity,
+                date: entry.createdAt,
+              }))
+            : [],
+        )
       } catch (err) {
         showAdminFeedback('error', err.message || 'Could not sync workspace data from backend.')
       } finally {
@@ -197,6 +173,7 @@ export function StoreProvider({ children }) {
         (product.variants || []).map((v) => ({
           p: product,
           c: v.color,
+          colorHex: v.colorHex,
           s: v.size,
           sku: v.sku,
           count: v.stock,
@@ -250,6 +227,18 @@ export function StoreProvider({ children }) {
     setNavOpen(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
+
+  const availableColors = useMemo(() => {
+    const map = new Map()
+    for (const p of products) {
+      for (const color of p.colors || []) {
+        if (!map.has(color)) {
+          map.set(color, p.colorHexMap?.[color] || null)
+        }
+      }
+    }
+    return Array.from(map.entries()) // [colorName, hex]
+  }, [products])
 
   const visibleProducts = useMemo(() => {
     return products
@@ -317,7 +306,7 @@ export function StoreProvider({ children }) {
         setPromoMessage(`${result.code} applied: ${result.discountPercent}% off.`)
       } else {
         setAppliedCoupon(null)
-        setPromoMessage('That promo code is not active. Try ATELIER10.')
+        setPromoMessage('That promo code is not active.')
       }
     } catch (err) {
       setAppliedCoupon(null)
@@ -371,7 +360,6 @@ export function StoreProvider({ children }) {
     [cart, appliedCoupon, refreshProducts],
   )
 
-  // Admin Product CRUD
   const createProduct = useCallback(
     async (payload) => {
       const res = await storeApi.createProduct(payload)
@@ -407,7 +395,12 @@ export function StoreProvider({ children }) {
     async (product, formEntries) => {
       const variantsPayload = formEntries.map(([key, val]) => {
         const [, color, size] = key.split('::')
-        return { color, size, stock: Math.max(0, Number(val) || 0) }
+        return {
+          color,
+          colorHex: product.colorHexMap?.[color],
+          size,
+          stock: Math.max(0, Number(val) || 0),
+        }
       })
       await storeApi.updateProductVariants(product.id, variantsPayload)
       await refreshAdminWorkspace()
@@ -417,7 +410,6 @@ export function StoreProvider({ children }) {
     [refreshAdminWorkspace, showAdminFeedback],
   )
 
-  // Admin Orders Actions (Accept, Status Update, Delete)
   const acceptOrder = useCallback(
     async (orderId) => {
       const res = await storeApi.acceptOrder(orderId)
@@ -453,10 +445,9 @@ export function StoreProvider({ children }) {
   )
 
   const toggleCoupon = useCallback(
-    async (code = 'ATELIER10') => {
+    async (code) => {
       const res = await storeApi.toggleCoupon(code)
       setCoupons((prev) => prev.map((c) => (c.code === res.coupon.code ? res.coupon : c)))
-      if (res.coupon.code === 'ATELIER10') setCouponOn(Boolean(res.coupon.isActive))
       showAdminFeedback(
         'success',
         `${res.coupon.code} ${res.coupon.isActive ? 'activated' : 'deactivated'}.`,
@@ -544,7 +535,9 @@ export function StoreProvider({ children }) {
     navOpen,
     setNavOpen,
     products,
-    productsLoadedFromApi,
+    productsLoading,
+    productsError,
+    availableColors,
     findProductById,
     refreshProducts,
     refreshAdminWorkspace,
@@ -588,7 +581,6 @@ export function StoreProvider({ children }) {
     updateProductInventory,
     audit,
     coupons,
-    couponOn,
     toggleCoupon,
     scene,
     setScene,
@@ -633,7 +625,6 @@ export function StoreProvider({ children }) {
     updateStudioName,
     kpis,
     variantKey,
-    dayOffset,
   }
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

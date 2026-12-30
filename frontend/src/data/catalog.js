@@ -7,54 +7,13 @@ export const COLOR_HEX = {
   Stone: '#9d8c78',
   Black: '#171717',
   Ivory: '#ede4d4',
+  Navy: '#1e2a3a',
+  Olive: '#4f5946',
+  Burgundy: '#5d262c',
+  Camel: '#b08968',
+  Sand: '#cfc3b0',
+  White: '#f5f4f0',
 }
-
-export const PRODUCTS = [
-  {
-    id: 'blazer',
-    name: 'The Sculpted Blazer',
-    category: 'Women',
-    type: 'Tailoring',
-    price: 245,
-    colors: ['Charcoal', 'Stone', 'Black'],
-    stock: [5, 8, 7, 3, 0],
-    badge: 'NEW',
-    note: 'A softly structured silhouette with a defined shoulder and a relaxed, considered drape.',
-  },
-  {
-    id: 'knit',
-    name: 'The Merino Crew',
-    category: 'Men',
-    type: 'Knitwear',
-    price: 145,
-    colors: ['Oat', 'Espresso', 'Charcoal'],
-    stock: [0, 9, 12, 5, 2],
-    badge: '',
-    note: 'Fine merino wool, knitted for a soft hand and an easy fit that layers naturally.',
-  },
-  {
-    id: 'dress',
-    name: 'The Column Dress',
-    category: 'Women',
-    type: 'Dresses',
-    price: 195,
-    colors: ['Espresso', 'Black'],
-    stock: [2, 7, 6, 3, 0],
-    badge: '',
-    note: 'An understated, fluid column with a clean neckline and an easy, full-length fall.',
-  },
-  {
-    id: 'coat',
-    name: 'The Atelier Trench',
-    category: 'Men',
-    type: 'Outerwear',
-    price: 320,
-    colors: ['Stone', 'Espresso', 'Ivory'],
-    stock: [0, 3, 8, 6, 1],
-    badge: 'LIMITED',
-    note: 'A generous, longline trench, finished with clean topstitching and a quietly sculptural collar.',
-  },
-]
 
 export const NAV_GROUPS = ['New Arrivals', 'Men', 'Women', 'Collections']
 
@@ -86,37 +45,20 @@ export const UI_CLASSES = {
   primary:
     'inline-flex min-h-12 items-center justify-center gap-3 bg-ink px-6 text-sm font-medium text-canvas transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40',
   outline:
-    'inline-flex min-h-11 items-center justify-center gap-2 border border-line bg-paper px-4 text-sm text-ink transition hover:border-muted',
+    'inline-flex min-h-11 items-center justify-center gap-2 border border-line bg-paper px-4 text-sm text-ink transition hover:border-muted disabled:cursor-not-allowed disabled:opacity-40',
   iconButton:
     'inline-flex size-11 shrink-0 items-center justify-center text-ink transition hover:bg-panel',
   input:
     'min-h-11 w-full border border-line bg-paper px-3 text-sm text-ink placeholder:text-muted',
 }
 
-export function dayOffset(offset = 0) {
-  const date = new Date()
-  date.setDate(date.getDate() - offset)
-  return date.toISOString()
-}
-
-export function createInitialOrders() {
-  return [
-    { id: 'TR-1048', customer: 'Olivia Bennett', email: 'olivia@example.com', date: dayOffset(0), total: 390, status: 'Delivered' },
-    { id: 'TR-1047', customer: 'Theo Laurent', email: 'theo@example.com', date: dayOffset(1), total: 320, status: 'Shipped' },
-    { id: 'TR-1046', customer: 'Amelia Chen', email: 'amelia@example.com', date: dayOffset(2), total: 195, status: 'Pending' },
-    { id: 'TR-1045', customer: 'Isla Morgan', email: 'isla@example.com', date: dayOffset(4), total: 465, status: 'Delivered' },
-    { id: 'TR-1044', customer: 'Noah Williams', email: 'noah@example.com', date: dayOffset(9), total: 145, status: 'Cancelled' },
-    { id: 'TR-1043', customer: 'Mia Rossi', email: 'mia@example.com', date: dayOffset(13), total: 245, status: 'Delivered' },
-    { id: 'TR-1042', customer: 'Elias Hart', email: 'elias@example.com', date: dayOffset(21), total: 515, status: 'Delivered' },
-  ]
-}
-
 export function formatMoney(amount) {
+  const num = Number(amount) || 0
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
-    maximumFractionDigits: amount % 1 ? 2 : 0,
-  }).format(amount)
+    maximumFractionDigits: num % 1 ? 2 : 0,
+  }).format(num)
 }
 
 export function formatDate(isoDate) {
@@ -127,10 +69,6 @@ export function formatDate(isoDate) {
   }).format(new Date(isoDate))
 }
 
-export function findProduct(id) {
-  return PRODUCTS.find((product) => product.id === id)
-}
-
 export function isSameCartItem(a, b) {
   return a.id === b.id && a.color === b.color && a.size === b.size
 }
@@ -139,6 +77,28 @@ export function variantKey(product, color, size) {
   return `${product.id}-${color}-${size}`
 }
 
-export function buildSku(product, color, size) {
-  return `TR-${product.id.slice(0, 3)}-${color.slice(0, 3)}-${size}`.toUpperCase()
+export function getProductColorHex(product, color) {
+  return product?.colorHexMap?.[color] || COLOR_HEX[color] || '#171717'
+}
+
+export function getProductImageForColor(product, color) {
+  if (!product) return ''
+  const images = Array.isArray(product.images) ? product.images : []
+  if (color) {
+    const match = images.find((img) => img.color === color)
+    if (match?.url) return match.url
+  }
+  return images[0]?.url || product.imageUrl || ''
+}
+
+export function getProductImagesForColor(product, color) {
+  if (!product) return []
+  const images = Array.isArray(product.images) ? product.images : []
+  const matched = color ? images.filter((img) => img.color === color) : []
+  if (matched.length) return matched
+  if (images.length) return images
+  if (product.imageUrl) {
+    return [{ id: 'primary', url: product.imageUrl, color: color || product.colors?.[0] || 'Black' }]
+  }
+  return []
 }

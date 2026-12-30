@@ -86,7 +86,7 @@ export function createOrderService({ db, auditService }) {
             isActive: true,
             OR: [{ id: reqItem.productId }, { slug: reqItem.productId }],
           },
-          include: { variants: true },
+          include: { images: true, variants: true },
         })
 
         if (!product) {
@@ -124,12 +124,13 @@ export function createOrderService({ db, auditService }) {
           )
         }
 
+        const colorImage = (product.images || []).find((img) => img.color === reqItem.color)
         const lineTotalCents = product.priceCents * reqItem.qty
         subtotalCents += lineTotalCents
         orderItemsData.push({
           productId: product.id,
           productName: product.name,
-          productImageUrl: product.imageUrl,
+          productImageUrl: colorImage?.url || product.imageUrl,
           color: reqItem.color,
           size: reqItem.size,
           quantity: reqItem.qty,

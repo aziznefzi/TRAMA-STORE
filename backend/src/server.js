@@ -1,7 +1,6 @@
 import { createApp } from './app.js'
 import { getEnv } from './config/env.js'
 import { createPrismaClient, verifyDatabaseConnection } from './database/prisma.js'
-import { ensureInitialCatalogSeed } from './database/seed.js'
 import { logger } from './utils/logger.util.js'
 
 async function startServer() {
@@ -19,9 +18,7 @@ async function startServer() {
     await db.$disconnect().catch(() => {})
     process.exit(1)
   }
-  logger.info('PostgreSQL connection verified')
-  await ensureInitialCatalogSeed(db)
-  logger.info('Initial TRAMA catalog & coupon seed verified')
+  logger.info('PostgreSQL connection verified (zero demo data auto-seeded)')
 
   const { app } = createApp({ env, db })
 
