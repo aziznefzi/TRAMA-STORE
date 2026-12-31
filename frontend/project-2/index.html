@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>LOAMY | Garden workwear</title>
+  <meta
+    name="description"
+    content="Garden workwear you take down from the rail, turn over and drop into the tote."
+  />
+  <link
+    rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23b3121d'/%3E%3Cpath d='M11 7v18h11' fill='none' stroke='%23fff' stroke-width='5'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://images.higgs.ai" crossorigin />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap"
+  />
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <!-- Fixed Navbar -->
+  <header class="nav" role="banner">
+    <a href="#shed" class="nav-brand" id="nav-brand">LOAMY</a>
+    <div class="nav-right">
+      <button
+        type="button"
+        class="nav-tote"
+        id="nav-tote-btn"
+        aria-label="Open tote, 4 items"
+        aria-expanded="false"
+        aria-controls="tote-drawer"
+      >
+        <span class="cap">TOTE</span>
+        <span class="tote-count" id="tote-count" aria-live="polite">4</span>
+      </button>
+      <button
+        type="button"
+        class="nav-menu-btn"
+        id="nav-menu-btn"
+        aria-label="Open navigation menu"
+        aria-expanded="false"
+        aria-controls="nav-dropdown"
+      >
+        <span class="menu-line menu-line-top"></span>
+        <span class="menu-line menu-line-bot"></span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Dropdown Menu Panel -->
+  <nav class="nav-dropdown" id="nav-dropdown" aria-label="Primary sections" hidden>
+    <a href="#shed" class="nav-drop-link" data-scroll-target="shed">The Shed</a>
+    <a href="#looks" class="nav-drop-link" data-scroll-target="looks">The Looks</a>
+  </nav>
+
+  <main>
+    <!-- Section One: The Shed -->
+    <section class="shed" id="shed" aria-label="The Shed clothes rail">
+      <div class="shed-rail-bar" id="shed-rail-bar" aria-hidden="true"></div>
+
+      <div class="shed-stage" id="shed-stage">
+        <div class="shed-track" id="shed-track"></div>
+        <!-- Empty hanger shown on rail while open garment flies to tote -->
+        <canvas class="shed-empty-hanger" id="shed-empty-hanger" aria-hidden="true"></canvas>
+      </div>
+
+      <p class="mobile-drag-pill" id="mobile-drag-pill" aria-hidden="true">
+        ← DRAG TO SEE THE FULL RAIL →
+      </p>
+
+      <h1 class="shed-headline" id="shed-headline">The Shed</h1>
+
+      <div class="shed-meta shed-meta-left cap" id="shed-meta-left">
+        <span>PLANTING OUT, 2027</span>
+        <span class="shed-address">NINE ORCHARD ROW, THORNBY</span>
+      </div>
+
+      <div class="shed-meta shed-meta-right cap" id="shed-meta-right">
+        <span>PICK A PIECE TO LIFT IT CLEAR.</span>
+        <span>TURN IT TO SEE THE SEAMS.</span>
+        <span>PULL THE RAIL TO SEE WHAT ELSE.</span>
+      </div>
+
+      <!-- Open Piece Controls -->
+      <button type="button" class="hang-back-btn cap" id="hang-back-btn" hidden>
+        HANG IT BACK
+      </button>
+
+      <aside class="detail-col" id="detail-col" aria-label="Selected garment details" hidden>
+        <p class="cap detail-cat" id="detail-cat"></p>
+        <h2 class="detail-name" id="detail-name"></h2>
+        <p class="cap detail-material" id="detail-material"></p>
+        <p class="detail-price" id="detail-price"></p>
+        <p class="detail-text" id="detail-text"></p>
+        <p class="cap detail-comp" id="detail-comp"></p>
+
+        <div class="detail-size-wrap">
+          <p class="cap detail-size-label">SIZE</p>
+          <div class="size-row" id="detail-sizes" role="group" aria-label="Choose size"></div>
+        </div>
+
+        <div class="detail-actions">
+          <button type="button" class="btn btn-solid" id="detail-add-btn">ADD TO TOTE</button>
+          <button type="button" class="btn btn-outline" id="detail-flip-btn">SEE THE BACK</button>
+        </div>
+
+        <div class="cap detail-hint" id="detail-hint">
+          <span>DRAG SIDEWAYS TO FLIP THE GARMENT.</span>
+          <span>ESC PUTS IT ON RAIL.</span>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Section Two: The Looks -->
+    <section class="looks" id="looks" aria-label="The Looks walking models">
+      <div class="looks-stage" id="looks-stage">
+        <div class="looks-models" id="looks-models"></div>
+      </div>
+
+      <div class="looks-panel" id="looks-panel">
+        <div class="looks-caption" id="looks-caption">
+          <p class="cap">ON THIS PLOT</p>
+          <p class="cap" id="looks-subcap">THREE PIECES · SEEN ON HER</p>
+          <div class="hairline looks-caption-line"></div>
+        </div>
+
+        <div class="looks-rail-wrap" id="looks-rail-wrap">
+          <div class="looks-rail-bar" aria-hidden="true"></div>
+          <div class="looks-hangers" id="looks-hangers"></div>
+        </div>
+
+        <div class="looks-columns" id="looks-columns"></div>
+
+        <button type="button" class="btn btn-solid kit-btn" id="kit-btn">
+          <span class="kit-btn-label" id="kit-btn-label">ADD THE WHOLE KIT</span>
+          <span class="kit-btn-prices">
+            <span class="kit-sum" id="kit-sum">€600</span>
+            <span class="kit-deal" id="kit-deal">€560</span>
+          </span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Shared Animated Tote Overlay (back layer -> flying garment/bunch -> front cutout + LOAMY) -->
+  <div class="tote-layer" id="tote-layer" aria-hidden="true">
+    <div class="tote-rig" id="tote-rig">
+      <canvas class="tote-canvas tote-back" id="tote-back-canvas"></canvas>
+      <canvas class="tote-bunch" id="tote-bunch-canvas"></canvas>
+      <canvas class="tote-canvas tote-front" id="tote-front-canvas"></canvas>
+      <span class="tote-wordmark" aria-hidden="true">LOAMY</span>
+    </div>
+    <canvas class="fly-garment" id="fly-garment-canvas"></canvas>
+  </div>
+
+  <!-- Trailing Mouse Cursor Label -->
+  <div class="cursor-pill" id="cursor-pill" aria-hidden="true"></div>
+
+  <!-- Minimalist LOAMY Tote & Shared Backend Checkout Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside
+    class="tote-drawer"
+    id="tote-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Your LOAMY Tote"
+    hidden
+  >
+    <div class="drawer-head">
+      <div>
+        <p class="cap">CANVAS TOTE</p>
+        <h2 class="drawer-title">YOUR SELECTION</h2>
+      </div>
+      <button type="button" class="drawer-close cap" id="drawer-close-btn">CLOSE</button>
+    </div>
+
+    <div class="drawer-status cap" id="backend-sync-status">
+      SYNCING WITH BACKEND…
+    </div>
+
+    <ul class="drawer-list" id="drawer-list"></ul>
+
+    <div class="drawer-promo">
+      <input
+        type="text"
+        id="drawer-promo-input"
+        class="drawer-input"
+        placeholder="PROMO CODE (E.G. ATELIER10)"
+        aria-label="Promo code"
+      />
+      <button type="button" class="btn btn-outline drawer-promo-btn" id="drawer-promo-btn">
+        APPLY
+      </button>
+    </div>
+    <p class="drawer-promo-msg cap" id="drawer-promo-msg"></p>
+
+    <div class="drawer-totals">
+      <div class="drawer-row cap">
+        <span>SUBTOTAL</span>
+        <span id="drawer-subtotal">€0</span>
+      </div>
+      <div class="drawer-row cap" id="drawer-discount-row" hidden>
+        <span>DISCOUNT</span>
+        <span id="drawer-discount">−€0</span>
+      </div>
+      <div class="drawer-row drawer-row-total">
+        <span class="cap">TOTAL</span>
+        <span id="drawer-total">€0</span>
+      </div>
+    </div>
+
+    <form class="drawer-form" id="drawer-checkout-form">
+      <!-- Hidden honeypot matching TRAMA backend anti-spam contract -->
+      <div class="sr-only" aria-hidden="true">
+        <label for="loamy-hp-website">Website</label>
+        <input id="loamy-hp-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+      </div>
+
+      <p class="cap drawer-form-head">DELIVERY DETAILS</p>
+      <input name="name" type="text" class="drawer-input" placeholder="Full Name" required />
+      <div class="drawer-grid-2">
+        <input name="email" type="email" class="drawer-input" placeholder="Email" required />
+        <input name="phone" type="tel" class="drawer-input" placeholder="Phone" required />
+      </div>
+      <input
+        name="address"
+        type="text"
+        class="drawer-input"
+        placeholder="Shipping Address"
+        required
+      />
+      <input name="city" type="text" class="drawer-input" placeholder="City" required />
+
+      <p class="drawer-feedback" id="drawer-feedback" role="alert" hidden></p>
+
+      <button type="submit" class="btn btn-solid drawer-submit-btn" id="drawer-submit-btn">
+        PLACE ORDER
+      </button>
+    </form>
+  </aside>
+
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>

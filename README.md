@@ -204,14 +204,20 @@ npm --prefix backend run prisma:push
 npm --prefix backend run dev
 
 # 4. Install & start frontend
-npm --prefix frontend install
-npm --prefix frontend run dev
+# Project 1 — TRAMA (React 19 + Tailwind v4 + MUI v7 Storefront & Studio Admin)
+npm --prefix frontend/project-1 install
+npm --prefix frontend/project-1 run dev
+
+# Project 2 — LOAMY (Plain HTML, CSS & JS Garden Workwear Store connected to the same backend)
+npm --prefix frontend/project-2 install
+npm --prefix frontend/project-2 run dev
 ```
 
 ### Production Architecture
 - **Database:** Supabase PostgreSQL (Session Pooler URI with `?sslmode=require`, public Data API disabled).
 - **Backend:** Render Web Service (`Root Directory: backend`, `Build: npm install && npx prisma generate && npx prisma db push`, `Start: node src/server.js`, `TRUST_PROXY=1`, `COOKIE_SECURE=true`, `CAPTCHA_PROVIDER=turnstile` or `both`).
-- **Frontend:** Vercel (`Root Directory: frontend`, `VITE_API_BASE_URL=/api/v1`, with `frontend/vercel.json` CSP/Clickjacking headers and `/api/:path*` reverse-proxy rewrite so `SameSite=Strict` cookies stay First-Party).
+- **Frontend — Project 1 (TRAMA):** Vercel (`Root Directory: frontend/project-1`, `VITE_API_BASE_URL=/api/v1`, with `frontend/project-1/vercel.json` CSP/Clickjacking headers and `/api/:path*` reverse-proxy rewrite so `SameSite=Strict` cookies stay First-Party).
+- **Frontend — Project 2 (LOAMY):** Vercel (`Root Directory: frontend/project-2`, `VITE_API_BASE_URL=/api/v1`, plain HTML/CSS/JS build with `frontend/project-2/vercel.json` `/api/:path*` rewrite sharing the exact same TRAMA backend).
 
 ---
 
