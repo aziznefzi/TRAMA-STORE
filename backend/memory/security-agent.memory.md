@@ -38,7 +38,7 @@
 ---
 
 ## 4. Automated Verification Baseline
-- `npm --prefix backend run test:security` → **10 / 10 passing** (hardened 2026-12-30):
+- `npm --prefix backend run test:security` → **12 / 12 passing** (updated 2026-12-31):
   1. Headers, CORS & CSRF Guard
   2. Full 2-Step Login + Captcha Anti-Replay + OTP + Device Binding + Refresh Token Replay Family Revocation
   3. Anti-Spam Human Retry (`10` rapid retries -> polite `429` with `0` bans) vs Bot Honeypot (`SEVERE` attacker `DEVICE+NETWORK` ban ONLY — never `ACCOUNT`) + Raw Device ID Privacy

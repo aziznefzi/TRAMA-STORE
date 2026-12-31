@@ -13,6 +13,27 @@ export function createProductsController({ productService }) {
     }
   }
 
+  async function listFeatured(req, res, next) {
+    try {
+      const result = await productService.listFeaturedProducts()
+      return res.status(200).json({ ok: true, data: result })
+    } catch (err) {
+      return next(err)
+    }
+  }
+
+  async function setFeatured(req, res, next) {
+    try {
+      const result = await productService.setFeaturedProducts(req.body.productIds, {
+        deviceContext: req.deviceContext,
+        requestId: req.requestId,
+      })
+      return res.status(200).json({ ok: true, data: result })
+    } catch (err) {
+      return next(err)
+    }
+  }
+
   async function getById(req, res, next) {
     try {
       const product = await productService.getProductById(req.params.id)
@@ -76,6 +97,8 @@ export function createProductsController({ productService }) {
 
   return Object.freeze({
     list,
+    listFeatured,
+    setFeatured,
     getById,
     create,
     update,

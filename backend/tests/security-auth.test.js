@@ -198,14 +198,38 @@ function createMockDb() {
       },
     },
     product: {
-      async count() {
-        return products.size
-      },
-      async findMany({ where, include } = {}) {
+      async count({ where } = {}) {
         let rows = Array.from(products.values())
         if (where?.isActive !== undefined) rows = rows.filter((p) => p.isActive === where.isActive)
+        if (where?.isFeatured !== undefined) rows = rows.filter((p) => Boolean(p.isFeatured) === where.isFeatured)
+        return rows.length
+      },
+      async findMany({ where, include, orderBy, take } = {}) {
+        let rows = Array.from(products.values())
+        if (where?.isActive !== undefined) rows = rows.filter((p) => p.isActive === where.isActive)
+        if (where?.isFeatured !== undefined) rows = rows.filter((p) => Boolean(p.isFeatured) === where.isFeatured)
+        if (where?.id?.in) rows = rows.filter((p) => where.id.in.includes(p.id))
+        if (where?.id?.notIn) rows = rows.filter((p) => !where.id.notIn.includes(p.id))
         if (where?.category) rows = rows.filter((p) => p.category === where.category)
         if (where?.type) rows = rows.filter((p) => p.type === where.type)
+
+        const orders = Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : [{ createdAt: 'desc' }]
+        rows.sort((a, b) => {
+          for (const rule of orders) {
+            if (rule.featuredOrder) {
+              const av = a.featuredOrder ?? 999
+              const bv = b.featuredOrder ?? 999
+              if (av !== bv) return rule.featuredOrder === 'asc' ? av - bv : bv - av
+            }
+            if (rule.createdAt) {
+              const diff = new Date(a.createdAt) - new Date(b.createdAt)
+              if (diff !== 0) return rule.createdAt === 'asc' ? diff : -diff
+            }
+          }
+          return 0
+        })
+        if (typeof take === 'number') rows = rows.slice(0, take)
+
         return rows.map((p) => ({
           ...p,
           ...(include?.images
@@ -250,10 +274,18 @@ function createMockDb() {
         }
       },
       async create({ data, include }) {
-        const now = new Date()
+        const now = new Date(Date.now() + seq * 10)
         const id = `prod_${seq++}`
         const { variants: variantNested, images: imageNested, ...rest } = data
-        const rec = { id, isActive: true, createdAt: now, updatedAt: now, ...rest }
+        const rec = {
+          id,
+          isActive: true,
+          isFeatured: false,
+          featuredOrder: null,
+          createdAt: now,
+          updatedAt: now,
+          ...rest,
+        }
         products.set(id, rec)
         const createdImages = []
         if (imageNested?.create) {
@@ -285,6 +317,15 @@ function createMockDb() {
         const updated = { ...rec, ...data, updatedAt: new Date() }
         products.set(where.id, updated)
         return updated
+      },
+      async updateMany({ where, data }) {
+        let count = 0
+        for (const [id, rec] of products.entries()) {
+          if (where?.isFeatured !== undefined && Boolean(rec.isFeatured) !== where.isFeatured) continue
+          products.set(id, { ...rec, ...data, updatedAt: new Date() })
+          count += 1
+        }
+        return { count }
       },
       async delete({ where }) {
         const rec = products.get(where.id)
@@ -1656,5 +1697,146 @@ describe('TRAMA Phase 1 Security-First Auth, Anti-Spam & Progressive Ban Suite',
     })
     assert.equal(step2On.status, 200)
     assert.equal(step2On.json.data.authenticated, true)
+  })
+
+  test('12. Homepage 4-Product Showcase: Auto Latest-4 fallback, Admin 4-slot selection, Delete compaction & Auto reset', async () => {
+    await bootFreshServer()
+    const adminDevice = makeHexDeviceId('c')
+    const guestDevice = makeHexDeviceId('d')
+    const adminIp = '198.51.100.201'
+    const guestIp = '198.51.100.202'
+
+    // 1. Unauthenticated caller cannot update homepage featured products
+    const unauthPut = await apiRequest(baseUrl, '/api/v1/products/featured', {
+      method: 'PUT',
+      headers: browserHeaders(guestDevice, { 'X-Forwarded-For': guestIp }),
+      body: { productIds: [] },
+    })
+    assert.equal(unauthPut.status, 401)
+
+    // 2. Authenticate Admin via full 2FA
+    const cap = await apiRequest(baseUrl, '/api/v1/auth/captcha', {
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+    })
+    await sleep(1050)
+    const step1 = await apiRequest(baseUrl, '/api/v1/auth/login', {
+      method: 'POST',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      body: {
+        email: ADMIN_EMAIL,
+        password: ADMIN_PASSWORD,
+        captchaToken: cap.json.data.selfHosted.challengeToken,
+        captchaAnswer: cap.json.data.selfHosted._testAnswer,
+      },
+    })
+    const step2 = await apiRequest(baseUrl, '/api/v1/auth/verify-otp', {
+      method: 'POST',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      body: {
+        challengeToken: step1.json.data.challengeToken,
+        otp: step1.json.data._testOtp,
+      },
+    })
+    assert.equal(step2.status, 200)
+    const adminCookies = cookieHeaderFromSetCookies(step2.setCookies)
+
+    // 3. Create 5 products sequentially (p1 oldest -> p5 newest)
+    const createdIds = []
+    for (let i = 1; i <= 5; i += 1) {
+      const res = await apiRequest(baseUrl, '/api/v1/products', {
+        method: 'POST',
+        headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+        cookie: adminCookies,
+        body: {
+          name: `Atelier Piece ${i}`,
+          category: i % 2 === 0 ? 'Men' : 'Women',
+          type: 'Tailoring',
+          price: 180 + i * 20,
+          imageUrl: '/trama/blazer.webp',
+          colors: ['Charcoal'],
+          defaultStock: 4,
+        },
+      })
+      assert.equal(res.status, 201)
+      createdIds.push(res.json.data.product.id)
+    }
+
+    // 4. With > 4 products and no Admin pins, /products/featured automatically returns the LATEST 4 [p5, p4, p3, p2]
+    const autoFeatured = await apiRequest(baseUrl, '/api/v1/products/featured', {
+      headers: browserHeaders(guestDevice, { 'X-Forwarded-For': guestIp }),
+    })
+    assert.equal(autoFeatured.status, 200)
+    assert.equal(autoFeatured.json.data.mode, 'auto')
+    assert.equal(autoFeatured.json.data.pinnedCount, 0)
+    assert.equal(autoFeatured.json.data.totalActive, 5)
+    assert.deepEqual(
+      autoFeatured.json.data.products.map((p) => p.id),
+      [createdIds[4], createdIds[3], createdIds[2], createdIds[1]],
+    )
+
+    // 5. Selecting 5 products is strictly rejected (max 4 allowed)
+    const tooMany = await apiRequest(baseUrl, '/api/v1/products/featured', {
+      method: 'PUT',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+      body: { productIds: createdIds },
+    })
+    assert.equal(tooMany.status, 400)
+
+    // 6. Admin chooses exact 4 homepage products in custom order [p1, p3, p5, p2]
+    const chosenFour = [createdIds[0], createdIds[2], createdIds[4], createdIds[1]]
+    const curatedRes = await apiRequest(baseUrl, '/api/v1/products/featured', {
+      method: 'PUT',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+      body: { productIds: chosenFour },
+    })
+    assert.equal(curatedRes.status, 200)
+    assert.equal(curatedRes.json.data.featured.mode, 'curated')
+    assert.deepEqual(
+      curatedRes.json.data.featured.products.map((p) => p.id),
+      chosenFour,
+    )
+    assert.deepEqual(
+      curatedRes.json.data.featured.products.map((p) => p.featuredOrder),
+      [1, 2, 3, 4],
+    )
+
+    // 7. Deleting pinned product p1 compacts remaining 3 slots AND auto-fills slot 4 with p4!
+    const delRes = await apiRequest(baseUrl, `/api/v1/products/${createdIds[0]}`, {
+      method: 'DELETE',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+    })
+    assert.equal(delRes.status, 200)
+
+    const afterDelete = await apiRequest(baseUrl, '/api/v1/products/featured', {
+      headers: browserHeaders(guestDevice, { 'X-Forwarded-For': guestIp }),
+    })
+    assert.equal(afterDelete.status, 200)
+    assert.equal(afterDelete.json.data.mode, 'hybrid')
+    assert.equal(afterDelete.json.data.pinnedCount, 3)
+    assert.deepEqual(
+      afterDelete.json.data.products.map((p) => p.id),
+      [createdIds[2], createdIds[4], createdIds[1], createdIds[3]],
+    )
+    assert.deepEqual(
+      afterDelete.json.data.products.slice(0, 3).map((p) => p.featuredOrder),
+      [1, 2, 3],
+    )
+
+    // 8. Admin resets homepage to automatic Latest-4 by passing []
+    const resetRes = await apiRequest(baseUrl, '/api/v1/products/featured', {
+      method: 'PUT',
+      headers: browserHeaders(adminDevice, { 'X-Forwarded-For': adminIp }),
+      cookie: adminCookies,
+      body: { productIds: [] },
+    })
+    assert.equal(resetRes.status, 200)
+    assert.equal(resetRes.json.data.featured.mode, 'auto')
+    assert.deepEqual(
+      resetRes.json.data.featured.products.map((p) => p.id),
+      [createdIds[4], createdIds[3], createdIds[2], createdIds[1]],
+    )
   })
 })

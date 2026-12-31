@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import CatalogSection from '../components/store/CatalogSection'
 import HeroSection from '../components/store/HeroSection'
+import HomeShowcaseSection from '../components/store/HomeShowcaseSection'
 import ReviewsSection from '../components/store/ReviewsSection'
 import StorefrontShell from '../components/store/StorefrontShell'
 
@@ -12,7 +12,7 @@ export default function StorefrontPage() {
   return (
     <StorefrontShell>
       <HeroSection />
-      <CatalogSection />
+      <HomeShowcaseSection />
       <ReviewsSection />
     </StorefrontShell>
   )

@@ -15,7 +15,7 @@ export default function SearchModal() {
     setFilterColor,
     setFilterSize,
     setPrice,
-    scrollCatalog,
+    navigateTo,
   } = useStore()
 
   if (scene !== 'search') return null
@@ -29,7 +29,7 @@ export default function SearchModal() {
     setFilterSize('')
     setPrice('')
     closeScene()
-    scrollCatalog()
+    navigateTo('/products')
   }
 
   return (

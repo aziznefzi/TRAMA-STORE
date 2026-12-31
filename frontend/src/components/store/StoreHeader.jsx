@@ -20,7 +20,7 @@ export default function StoreHeader() {
     goHome,
   } = useStore()
 
-  const mobileLinks = [...NAV_GROUPS, 'Reviews', 'Support', 'Account']
+  const mobileLinks = ['All pieces', ...NAV_GROUPS, 'Reviews', 'Support', 'Account']
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-canvas">
@@ -45,14 +45,23 @@ export default function StoreHeader() {
           </button>
         </div>
 
-        <nav aria-label="Store navigation" className="hidden items-center gap-9 lg:flex">
+        <nav aria-label="Store navigation" className="hidden items-center gap-8 lg:flex">
+          <button
+            type="button"
+            onClick={() => browse('All pieces')}
+            className={`min-h-11 text-sm transition ${
+              route === 'products' && group === 'All pieces' ? 'text-earth' : 'text-ink'
+            } hover:text-earth`}
+          >
+            All Pieces
+          </button>
           {NAV_GROUPS.map((item) => (
             <button
               type="button"
               key={item}
               onClick={() => browse(item)}
               className={`min-h-11 text-sm transition ${
-                route === 'store' && group === item ? 'text-earth' : 'text-ink'
+                route === 'products' && group === item ? 'text-earth' : 'text-ink'
               } hover:text-earth`}
             >
               {item}

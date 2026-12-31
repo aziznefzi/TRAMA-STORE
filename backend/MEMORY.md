@@ -24,7 +24,7 @@
 | :--- | :--- | :--- |
 | `src/routes/auth.routes.js` | `/api/v1/auth` | `GET /captcha`, `POST /login`, `POST /verify-otp`, `POST /resend-otp`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `GET /me` *(Ban + Anti-Spam + Device + Captcha + 2FA)* |
 | `src/routes/security.routes.js` | `/api/v1/security` | `GET /bans`, `POST /bans/:id/revoke`, `GET /audit-logs`, `GET /telemetry` *(Ban + Anti-Spam + Device + Admin Session)* |
-| `src/routes/products.routes.js` | `/api/v1/products` | Public `GET /`, `GET /:id` *(Ban + Anti-Spam)*; Admin `POST /`, `PATCH /:id`, `PATCH /:id/variants`, `DELETE /:id` *(Ban + Anti-Spam + Device + Admin Session + Zod)* |
+| `src/routes/products.routes.js` | `/api/v1/products` | Public `GET /`, `GET /featured` *(max 4: Admin-pinned + Auto Latest-4 fallback)*, `GET /:id` *(Ban + Anti-Spam)*; Admin `POST /`, `PUT /featured` *(atomic 0..4 homepage curation)*, `PATCH /:id`, `PATCH /:id/variants`, `DELETE /:id` *(Ban + Anti-Spam + Device + Admin Session + Zod)* |
 | `src/routes/orders.routes.js` | `/api/v1/orders` | Guest `POST /` *(Ban + Checkout Anti-Spam + Honeypot + Device + Atomic Server Pricing/Stock)*; Admin `GET /`, `POST /:id/accept`, `PATCH /:id/status`, `DELETE /:id` |
 | `src/routes/analytics.routes.js` | `/api/v1/analytics` | Admin `GET /overview?days=30` *(KPIs, 7-bucket timeline, status breakdown, top products, security summary)* |
 | `src/routes/coupons.routes.js` | `/api/v1/coupons` | Guest `POST /validate` *(Ban + Coupon Brute-Force Anti-Spam)*; Admin `GET /`, `PATCH /:code/toggle` |
@@ -97,3 +97,8 @@
   - Enforced strict max-3 featured limit atomically via `PUT /api/v1/reviews/featured`, zero raw Device ID storage, zero hash leakage on public responses, and audit logging (`REVIEW_SUBMITTED`, `ADMIN_REVIEWS_FEATURED_UPDATED`, `ADMIN_REVIEW_DELETED`).
   - Added opt-in `PORTFOLIO_DEMO_OTP_PREVIEW` env flag (default `false`; strictly omitted unless `'true'`) so portfolio reviewers can complete real Step-2 PostgreSQL 2FA without accessing the owner's private Gmail inbox.
   - Automated security test suite expanded to **11 / 11 passing**.
+- **2026-12-31 — Homepage 4-Piece Showcase Curation & Auto Latest-4 API:**
+  - Added `isFeatured` (`Boolean @default(false)`) and `featuredOrder` (`Int?`) with composite index `@@index([isFeatured, featuredOrder, createdAt])` to `Product` in `prisma/schema.prisma`.
+  - Added `GET /api/v1/products/featured` (public, returns strictly up to 4 active products: Admin-pinned first in `featuredOrder ASC`, automatically filled up to 4 with newest `createdAt DESC` pieces) and Admin-only `PUT /api/v1/products/featured` (`setFeaturedProductsBodySchema` strict Zod max-4 + duplicate check + atomic transaction + `ADMIN_PRODUCTS_FEATURED_UPDATED` audit log; `[]` restores automatic Latest-4 mode).
+  - Updated `deleteProduct` to atomically compact remaining `featuredOrder` slots and `updateProduct` to unpin if `isActive` is set to `false`.
+  - Automated security & commerce test suite expanded to **12 / 12 passing**.

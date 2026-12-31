@@ -4,6 +4,7 @@ import {
   createProductBodySchema,
   listProductsQuerySchema,
   productIdParamsSchema,
+  setFeaturedProductsBodySchema,
   updateProductBodySchema,
   updateVariantsBodySchema,
 } from '../validators/product.validator.js'
@@ -29,6 +30,25 @@ export function createProductsRoutes({
     antiSpamGuard({ profile: 'default' }),
     validateRequest({ query: listProductsQuerySchema }),
     productsController.list,
+  )
+
+  // Public Homepage 4-Piece Showcase (registered BEFORE `/:id` so "featured" is not treated as an ID)
+  router.get(
+    '/featured',
+    banGuard({ includeAccountScope: false }),
+    antiSpamGuard({ profile: 'default' }),
+    productsController.listFeatured,
+  )
+
+  // Admin-Only Homepage 4-Slot Curation (0..4 pinned pieces; empty array restores Auto Latest-4)
+  router.put(
+    '/featured',
+    banGuard({ includeAccountScope: false }),
+    antiSpamGuard({ profile: 'default' }),
+    deviceGuard.requireValidDeviceId,
+    requireAdminAuth,
+    validateRequest({ body: setFeaturedProductsBodySchema }),
+    productsController.setFeatured,
   )
 
   router.get(

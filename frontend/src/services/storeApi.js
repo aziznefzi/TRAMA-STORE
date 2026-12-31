@@ -61,8 +61,11 @@ async function apiRequest(path, { method = 'GET', body, dwellMs } = {}) {
 }
 
 export const storeApi = Object.freeze({
-  // Products (Public read + Admin CRUD)
+  // Products (Public read + Homepage 4-slot showcase + Admin CRUD)
   listProducts: () => apiRequest('/products'),
+  listFeaturedProducts: () => apiRequest('/products/featured'),
+  setFeaturedProducts: (productIds) =>
+    apiRequest('/products/featured', { method: 'PUT', body: { productIds } }),
   createProduct: (body) => apiRequest('/products', { method: 'POST', body }),
   updateProduct: (id, body) => apiRequest(`/products/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   updateProductVariants: (id, variants) =>

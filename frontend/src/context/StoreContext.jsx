@@ -20,6 +20,13 @@ function resolveRoute(pathname = window.location.pathname, hash = window.locatio
   if (normalizedPath === '/support' || (normalizedPath === '/' && normalizedHash === '#support')) {
     return 'support'
   }
+  if (
+    normalizedPath === '/products' ||
+    normalizedPath === '/collection' ||
+    (normalizedPath === '/' && normalizedHash === '#products')
+  ) {
+    return 'products'
+  }
   if (normalizedPath === '/' || normalizedPath === '/index.html') {
     if (normalizedHash === '#404') return 'not-found'
     return 'store'
@@ -228,6 +235,19 @@ export function StoreProvider({ children }) {
     navigateTo('/support')
   }, [navigateTo])
 
+  const openProducts = useCallback(
+    (nextGroup = 'All pieces') => {
+      setGroup(nextGroup)
+      setQuery('')
+      setCategory('')
+      setFilterColor('')
+      setFilterSize('')
+      setPrice('')
+      navigateTo('/products')
+    },
+    [navigateTo],
+  )
+
   const switchView = useCallback(
     (nextAdmin) => {
       setScene('')
@@ -320,12 +340,13 @@ export function StoreProvider({ children }) {
       setFilterSize('')
       setPrice('')
       setNavOpen(false)
-      if (route !== 'store') {
-        navigateTo('/')
+      if (route !== 'products') {
+        navigateTo('/products')
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
       }
-      scrollCatalog()
     },
-    [route, navigateTo, scrollCatalog],
+    [route, navigateTo],
   )
 
   const goHome = useCallback(() => {
@@ -370,6 +391,41 @@ export function StoreProvider({ children }) {
       )
       .sort((a, b) => (sort === 'asc' ? a.price - b.price : sort === 'desc' ? b.price - a.price : 0))
   }, [products, group, category, price, filterColor, filterSize, query, sort, getStock])
+
+  // Homepage 4-Piece Showcase:
+  // - Uses Admin-pinned pieces first (up to 4, ordered by `featuredOrder ASC`).
+  // - Automatically fills remaining slots (or all 4 when none pinned) with the latest uploaded pieces (`createdAt DESC`).
+  const homeShowcase = useMemo(() => {
+    const MAX_HOME = 4
+    const active = products.filter((p) => p.isActive !== false)
+    const pinned = active
+      .filter((p) => p.isFeatured)
+      .sort((a, b) => {
+        const orderDiff = (a.featuredOrder ?? 99) - (b.featuredOrder ?? 99)
+        if (orderDiff !== 0) return orderDiff
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      })
+      .slice(0, MAX_HOME)
+
+    const pinnedIds = new Set(pinned.map((p) => p.id))
+    const latestFill = active
+      .filter((p) => !pinnedIds.has(p.id))
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+      .slice(0, MAX_HOME - pinned.length)
+
+    const items = [...pinned, ...latestFill].slice(0, MAX_HOME)
+    const mode =
+      pinned.length === 0 ? 'auto' : pinned.length >= MAX_HOME ? 'curated' : 'hybrid'
+
+    return {
+      items,
+      pinned,
+      pinnedIds: pinned.map((p) => p.id),
+      pinnedCount: pinned.length,
+      maxFeatured: MAX_HOME,
+      mode,
+    }
+  }, [products])
 
   const hasActiveFilters = Boolean(category || filterSize || filterColor || price || query)
 
@@ -500,6 +556,25 @@ export function StoreProvider({ children }) {
       showAdminFeedback('success', `Product "${product.name}" removed.`)
     },
     [refreshAdminWorkspace, showAdminFeedback],
+  )
+
+  const updateFeaturedProducts = useCallback(
+    async (productIds) => {
+      const res = await storeApi.setFeaturedProducts(productIds)
+      if (Array.isArray(res?.products)) {
+        setProducts(res.products)
+      } else {
+        await refreshProducts()
+      }
+      const count = Array.isArray(productIds) ? productIds.length : 0
+      showAdminFeedback(
+        'success',
+        count === 0
+          ? 'Homepage showcase reset to automatic latest 4 pieces.'
+          : `Homepage showcase updated (${count} / 4 pinned).`,
+      )
+    },
+    [refreshProducts, showAdminFeedback],
   )
 
   const updateProductInventory = useCallback(
@@ -683,6 +758,7 @@ export function StoreProvider({ children }) {
     currentPath,
     navigateTo,
     openSupport,
+    openProducts,
     admin,
     switchView,
     section,
@@ -730,6 +806,7 @@ export function StoreProvider({ children }) {
     createProduct,
     editProduct,
     deleteProduct,
+    updateFeaturedProducts,
     editingProduct,
     setEditingProduct,
     getStock,
@@ -781,6 +858,7 @@ export function StoreProvider({ children }) {
     scrollCatalog,
     scrollReviews,
     visibleProducts,
+    homeShowcase,
     hasActiveFilters,
     adminQuery,
     setAdminQuery,

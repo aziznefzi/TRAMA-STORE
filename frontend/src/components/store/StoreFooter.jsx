@@ -39,6 +39,18 @@ export default function StoreFooter() {
               Collection
             </p>
             <ul className="mt-3 space-y-0.5">
+              <li>
+                <a
+                  href="/products"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    browse('All pieces')
+                  }}
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-ink transition hover:text-earth"
+                >
+                  All Pieces
+                </a>
+              </li>
               {NAV_GROUPS.map((item) => (
                 <li key={item}>
                   <button

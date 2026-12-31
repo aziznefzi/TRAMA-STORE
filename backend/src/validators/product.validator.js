@@ -3,6 +3,7 @@ import { z } from 'zod'
 const ALLOWED_CATEGORIES = ['Women', 'Men', 'Unisex']
 const ALLOWED_TYPES = ['Tailoring', 'Knitwear', 'Dresses', 'Outerwear', 'Accessories']
 const ALLOWED_SIZES = ['XS', 'S', 'M', 'L', 'XL']
+export const MAX_FEATURED_PRODUCTS = 4
 
 export const DEFAULT_COLOR_HEX_MAP = Object.freeze({
   Charcoal: '#272826',
@@ -154,6 +155,18 @@ export const updateVariantsBodySchema = z
       )
       .min(1)
       .max(100),
+  })
+  .strict()
+
+export const setFeaturedProductsBodySchema = z
+  .object({
+    productIds: z
+      .array(z.string().trim().min(2).max(64))
+      .max(
+        MAX_FEATURED_PRODUCTS,
+        `You may select at most ${MAX_FEATURED_PRODUCTS} homepage products`,
+      )
+      .refine((ids) => new Set(ids).size === ids.length, 'Duplicate product IDs are not allowed'),
   })
   .strict()
 

@@ -43,9 +43,9 @@
 - `StatusBadge.jsx` — Desaturated semantic status pills (`Delivered`, `Shipped`, `Pending`, `Cancelled`, `Low Stock`, `Out of Stock`).
 - `TableHead.jsx` — Standard uppercase-free muted table header row (`bg-canvas text-muted`).
 
-### Storefront (`frontend/src/pages/StorefrontPage.jsx` + `SupportPage.jsx` + `NotFoundPage.jsx` + `src/components/store/`)
-- `StorefrontShell.jsx`, `AnnouncementBar.jsx`, `StoreHeader.jsx`, `HeroSection.jsx`, `CatalogSection.jsx`, `ProductCard.jsx`, `ReviewsSection.jsx`, `StoreFooter.jsx`
-- Dedicated Pages: `SupportPage.jsx` (`/support`, client care channels + inquiry composer for `admindashbord.trama@gmail.com`), `NotFoundPage.jsx` (editorial `404` page for all unlisted routes)
+### Storefront (`frontend/src/pages/StorefrontPage.jsx` + `ProductsPage.jsx` + `SupportPage.jsx` + `NotFoundPage.jsx` + `src/components/store/`)
+- `StorefrontShell.jsx`, `AnnouncementBar.jsx`, `StoreHeader.jsx`, `HeroSection.jsx`, `HomeShowcaseSection.jsx` (4-piece homepage display), `CatalogSection.jsx` (full filterable catalog), `ProductCard.jsx`, `ReviewsSection.jsx`, `StoreFooter.jsx`
+- Dedicated Pages: `ProductsPage.jsx` (`/products`, full catalog with group tabs & filters), `SupportPage.jsx` (`/support`, client care channels + inquiry composer for `admindashbord.trama@gmail.com`), `NotFoundPage.jsx` (editorial `404` page for all unlisted routes)
 - Interactive Modals/Drawers: `QuickViewModal.jsx`, `CartDrawer.jsx`, `CheckoutModal.jsx`, `OrderConfirmationModal.jsx`, `SearchModal.jsx`, `AccountModal.jsx`, `ReviewModal.jsx`
 
 ### Studio Admin (`frontend/src/pages/AdminDashboardPage.jsx` + `src/components/admin/`)
@@ -114,6 +114,10 @@
   - Upgraded `StoreFooter.jsx` into a 3-column architectural `bg-paper` footer featuring `admindashbord.trama@gmail.com`, `+216 71 842 395`, the `/support` Contact Support Team link, collection navigation, and Studio Admin entry.
   - Added shared `components/store/StorefrontShell.jsx`, `pages/SupportPage.jsx` (direct contact ledger with copy action + inquiry composer generating a pre-filled `mailto:` / copyable message), and `pages/NotFoundPage.jsx` (monumental `Cormorant Garamond` `404` layout with requested path readout and Return to Collection / Contact Support actions).
   - Enforced **URL-only Studio Admin entry**: removed all public "Studio admin" buttons from `AnnouncementBar.jsx`, `StoreHeader.jsx`, `StoreFooter.jsx`, and `AccountModal.jsx` (and neutralised copy in `OrderConfirmationModal.jsx`); Studio Admin is entered strictly via `/studio` or `/#studio` as documented in `README.md`.
+- **2026-12-31 — Dedicated All-Products Page (`/products`), 4-Piece Homepage Showcase & Admin 4-Slot Selector:**
+  - Added `pages/ProductsPage.jsx` (`/products` / `/collection`) displaying the entire catalog with group tabs, filters, sorting, and search, linked from `StoreHeader.jsx`, `HeroSection.jsx`, `HomeShowcaseSection.jsx`, `SearchModal.jsx`, and `StoreFooter.jsx`.
+  - Added `components/store/HomeShowcaseSection.jsx` on `StorefrontPage.jsx` strictly limiting the homepage display to **4 pieces**: shows Admin-pinned slots (`featuredOrder` 1..4) first and automatically fills remaining slots (or all 4 when none pinned) with the latest uploaded pieces (`createdAt DESC`), paired with `"Explore All Pieces"` CTA to `/products`.
+  - Upgraded `components/admin/ProductsVariantsGrid.jsx` with a live **Homepage 4-Piece Display** curation panel (`Auto · Latest 4` / `Hybrid` / `Curated · 4 / 4`) supporting Pin/Unpin, Left/Right slot reordering, 1-click slot replacement (`01`..`04`), and `"Reset to Auto (Latest 4)"`, wired to `PUT /api/v1/products/featured` via `storeApi.js` and `StoreContext.jsx`.
 - **2026-12-30 — Customer Reviews Showcase & Admin 3-Slot Curation Workspace:**
   - Added `components/store/ReviewsSection.jsx` (`Worn & Considered`, displays up to 3 Admin-curated featured reviews + `Write a review` CTA + zero-demo empty state) and `components/store/ReviewModal.jsx` (1–5 star rating, name, optional city/garment selector using `FilterSelect` with `disablePortal`, comment, hidden `website` honeypot & dwell-time telemetry).
   - Added `Reviews` scroll anchor in `StoreHeader.jsx` (desktop + mobile) and mounted `ReviewsSection` + `ReviewModal` in `StorefrontPage.jsx`.

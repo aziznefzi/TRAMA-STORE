@@ -37,11 +37,13 @@ export default function CatalogSection() {
     ? 'Search results'
     : ['Men', 'Women'].includes(group)
       ? group
-      : 'New Arrivals'
+      : group === 'New Arrivals'
+        ? 'New Arrivals'
+        : 'All Pieces'
 
   const subtitle = query
     ? `Pieces matching “${query}”`
-    : 'Enduring pieces, designed to be worn on repeat.'
+    : 'The complete TRAMA catalog — enduring silhouettes, crafted in small runs.'
 
   const colorOptions = availableColors.length
     ? availableColors
@@ -50,21 +52,43 @@ export default function CatalogSection() {
   return (
     <section
       id="catalog"
-      className="mx-auto max-w-[1800px] scroll-mt-[74px] px-5 pt-11 pb-16 sm:px-10 lg:px-12 lg:pt-13"
+      className="mx-auto max-w-[1800px] scroll-mt-[74px] px-5 pt-4 pb-16 sm:px-10 lg:px-12 lg:pt-6"
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-[.2em] text-earth uppercase">
-            <span aria-hidden="true">✦</span> The Atelier Edit
+            <span aria-hidden="true">✦</span> Full Collection
           </p>
-          <h2 className="font-serif text-[clamp(3.1rem,4.1vw,5.2rem)] leading-[.9] font-medium tracking-[-.045em]">
+          <h1 className="font-serif text-[clamp(3.1rem,4.1vw,5.2rem)] leading-[.9] font-medium tracking-[-.045em]">
             {heading}
-          </h2>
+          </h1>
           <p className="mt-3 text-sm text-muted">{subtitle}</p>
         </div>
         <span aria-live="polite" className="pb-1 text-sm text-muted">
           {visibleProducts.length} {visibleProducts.length === 1 ? 'piece' : 'pieces'}
         </span>
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center gap-2" role="tablist" aria-label="Collection groups">
+        {['All pieces', 'New Arrivals', 'Women', 'Men', 'Collections'].map((tab) => {
+          const active = !query && group === tab
+          return (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => browse(tab)}
+              className={`min-h-11 border px-4 text-sm transition ${
+                active
+                  ? 'border-ink bg-ink text-canvas'
+                  : 'border-line bg-paper text-ink hover:border-muted'
+              }`}
+            >
+              {tab}
+            </button>
+          )
+        })}
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line py-2.5">

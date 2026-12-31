@@ -32,7 +32,7 @@ export default function HeroSection() {
         </p>
         <button
           type="button"
-          onClick={() => browse('Collections')}
+          onClick={() => browse('All pieces')}
           className="mt-7 inline-flex min-h-12 items-center gap-7 bg-[#f8f7f4] px-5 text-sm font-medium text-[#141414] transition hover:bg-[#e7ddcf]"
         >
           Explore the Collection <AppIcon name="arrow" size={17} />

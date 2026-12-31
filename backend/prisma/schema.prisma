@@ -114,22 +114,25 @@ enum OrderStatus {
 }
 
 model Product {
-  id         String           @id @default(cuid())
-  slug       String           @unique
-  name       String
-  category   String
-  type       String
-  priceCents Int
-  imageUrl   String
-  badge      String           @default("")
-  note       String           @default("")
-  isActive   Boolean          @default(true)
-  images     ProductImage[]
-  variants   ProductVariant[]
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
+  id            String           @id @default(cuid())
+  slug          String           @unique
+  name          String
+  category      String
+  type          String
+  priceCents    Int
+  imageUrl      String
+  badge         String           @default("")
+  note          String           @default("")
+  isActive      Boolean          @default(true)
+  isFeatured    Boolean          @default(false)
+  featuredOrder Int?
+  images        ProductImage[]
+  variants      ProductVariant[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
   @@index([isActive, category])
+  @@index([isFeatured, featuredOrder, createdAt])
   @@map("products")
 }
 
