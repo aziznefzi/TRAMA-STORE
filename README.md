@@ -6,10 +6,11 @@ TRAMA is a modern full-stack e-commerce application and administrative studio bu
 
 Rather than relying on basic rate limits or naive password checks, TRAMA implements an integrated multi-agent security architecture combining **stateless device fingerprinting**, **composite Anti-Spam / Anti-DDoS risk scoring**, a **Progressive Dual-Scope Ban Engine**, **dual-layer Captcha**, and **mandatory Email 2FA with device-bound rotating sessions**.
 
-> **Live Storefront:** [https://trama-store-beta.vercel.app](https://trama-store-beta.vercel.app)  
-> **All Products Catalog:** [https://trama-store-beta.vercel.app/products](https://trama-store-beta.vercel.app/products)  
-> **Client Support Page:** [https://trama-store-beta.vercel.app/support](https://trama-store-beta.vercel.app/support)  
-> **Studio Admin Portal (Direct URL Only — not linked via storefront buttons):** [https://trama-store-beta.vercel.app/studio](https://trama-store-beta.vercel.app/studio) *(or [/#studio](https://trama-store-beta.vercel.app/#studio))*  
+> **Project 1 — TRAMA Storefront:** [https://trama-store-beta.vercel.app](https://trama-store-beta.vercel.app)  
+> **Project 1 — All Products Catalog:** [https://trama-store-beta.vercel.app/products](https://trama-store-beta.vercel.app/products)  
+> **Project 1 — Client Support Page:** [https://trama-store-beta.vercel.app/support](https://trama-store-beta.vercel.app/support)  
+> **Project 1 — Studio Admin Portal (Direct URL Only — not linked via storefront buttons):** [https://trama-store-beta.vercel.app/studio](https://trama-store-beta.vercel.app/studio) *(or [/#studio](https://trama-store-beta.vercel.app/#studio))*  
+> **Project 2 — LOAMY Garden Workwear (Shared Backend):** [https://trama-store-wst7.vercel.app](https://trama-store-wst7.vercel.app)  
 > **Demo Admin Email:** `admindashbord.trama@gmail.com`  
 > **Demo Admin Password:** `TramaStudio#2026!` *(2FA code is previewed on-screen in portfolio demo mode)*
 
@@ -223,10 +224,11 @@ npm --prefix frontend/project-2 run dev
 
 ## 10. Portfolio Demo Access (For Reviewers)
 
-> **Live Storefront:** [https://trama-store-beta.vercel.app](https://trama-store-beta.vercel.app)  
-> **All Products Catalog:** [https://trama-store-beta.vercel.app/products](https://trama-store-beta.vercel.app/products)  
-> **Client Support Page:** [https://trama-store-beta.vercel.app/support](https://trama-store-beta.vercel.app/support)  
-> **Studio Admin Portal (Direct URL Only):** [https://trama-store-beta.vercel.app/studio](https://trama-store-beta.vercel.app/studio) *(also reachable via [/#studio](https://trama-store-beta.vercel.app/#studio))*  
+> **Project 1 — TRAMA Storefront:** [https://trama-store-beta.vercel.app](https://trama-store-beta.vercel.app)  
+> **Project 1 — All Products Catalog:** [https://trama-store-beta.vercel.app/products](https://trama-store-beta.vercel.app/products)  
+> **Project 1 — Client Support Page:** [https://trama-store-beta.vercel.app/support](https://trama-store-beta.vercel.app/support)  
+> **Project 1 — Studio Admin Portal (Direct URL Only):** [https://trama-store-beta.vercel.app/studio](https://trama-store-beta.vercel.app/studio) *(also reachable via [/#studio](https://trama-store-beta.vercel.app/#studio))*  
+> **Project 2 — LOAMY Garden Workwear (Shared Backend):** [https://trama-store-wst7.vercel.app](https://trama-store-wst7.vercel.app)  
 > **Backend API Health:** [https://trama-store.onrender.com/api/v1/health](https://trama-store.onrender.com/api/v1/health)
 
 Because TRAMA is published as a live full-stack portfolio showcase while enforcing **real Captcha + `.env` `scrypt` Auth + Device-Bound 2FA OTP + Progressive Bans**:
