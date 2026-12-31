@@ -16,7 +16,7 @@ export default function OrderConfirmationModal() {
         </span>
         <p className="font-serif text-4xl">Thank you for your order.</p>
         <p className="text-sm text-muted">
-          Demo order #{confirmedOrderId} is now pending in Studio admin.
+          Order #{confirmedOrderId} has been received and is now being prepared by our atelier.
         </p>
         <button type="button" className={UI_CLASSES.primary} onClick={closeScene}>
           Continue shopping

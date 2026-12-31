@@ -7,7 +7,8 @@ TRAMA is a modern full-stack e-commerce application and administrative studio bu
 Rather than relying on basic rate limits or naive password checks, TRAMA implements an integrated multi-agent security architecture combining **stateless device fingerprinting**, **composite Anti-Spam / Anti-DDoS risk scoring**, a **Progressive Dual-Scope Ban Engine**, **dual-layer Captcha**, and **mandatory Email 2FA with device-bound rotating sessions**.
 
 > **Live Storefront:** [https://trama-store-beta.vercel.app](https://trama-store-beta.vercel.app)  
-> **Studio Admin Portal:** [https://trama-store-beta.vercel.app/#studio](https://trama-store-beta.vercel.app/#studio)  
+> **Client Support Page:** [https://trama-store-beta.vercel.app/support](https://trama-store-beta.vercel.app/support)  
+> **Studio Admin Portal (Direct URL Only — not linked via storefront buttons):** [https://trama-store-beta.vercel.app/studio](https://trama-store-beta.vercel.app/studio) *(or [/#studio](https://trama-store-beta.vercel.app/#studio))*  
 > **Demo Admin Email:** `admindashbord.trama@gmail.com`  
 > **Demo Admin Password:** `TramaStudio#2026!` *(2FA code is previewed on-screen in portfolio demo mode)*
 
@@ -36,7 +37,8 @@ Rather than relying on basic rate limits or naive password checks, TRAMA impleme
 - **Real-Time Stock & Server-Side Pricing:** Unit prices, promo coupon discounts, shipping thresholds, and atomic stock deductions (`WHERE stock >= qty` inside PostgreSQL transactions) are calculated **100% server-side** to prevent price tampering and overselling race conditions.
 - **Dual Theme Identity:** Architected in both **Warm Linen Light Mode (`#f8f7f4`)** and **Deep Obsidian Dark Mode (`#090909`)** with `Cormorant Garamond` display typography and `Inter` UI typography.
 
-### Studio Admin Dashboard (`#studio`)
+### Studio Admin Dashboard (`/studio` or `/#studio` — Direct URL Only)
+- **URL-Only Admin Entry:** No public "Studio Admin" buttons appear on the storefront; administrators access the dashboard exclusively via direct URL (`/studio` or `/#studio`).
 - **Hardened Admin-Only 2FA Sign-In:** Credentials live strictly in `.env` (`scrypt` hashed, constant-time verification), guarded by Captcha, Honeypot, Anti-Spam, Progressive Ban checks, and mandatory 6-digit Email OTP via Resend.
 - **Orders Management:** Full order details (product names, colors/sizes, unit prices, customer name, phone, shipping address, notes, totals) with direct **Accept Order (`Confirmed`)**, status updates, and **Delete Order** (automatically restoring stock for unfulfilled `Pending` orders).
 - **Live Analytics & Statistics:** Real PostgreSQL KPIs (Revenue, Orders, Average Order Value, Low Stock Alerts), 7-bucket interactive Revenue/Orders chart, Order Status Breakdown, Top Performing Pieces, and live Security Shield telemetry.
@@ -214,7 +216,8 @@ npm --prefix frontend run dev
 ## 10. Portfolio Demo Access (For Reviewers)
 
 > **Live Storefront:** [https://trama-store-beta.vercel.app](https://trama-store-beta.vercel.app)  
-> **Studio Admin Portal:** [https://trama-store-beta.vercel.app/#studio](https://trama-store-beta.vercel.app/#studio)  
+> **Client Support Page:** [https://trama-store-beta.vercel.app/support](https://trama-store-beta.vercel.app/support)  
+> **Studio Admin Portal (Direct URL Only):** [https://trama-store-beta.vercel.app/studio](https://trama-store-beta.vercel.app/studio) *(also reachable via [/#studio](https://trama-store-beta.vercel.app/#studio))*  
 > **Backend API Health:** [https://trama-store.onrender.com/api/v1/health](https://trama-store.onrender.com/api/v1/health)
 
 Because TRAMA is published as a live full-stack portfolio showcase while enforcing **real Captcha + `.env` `scrypt` Auth + Device-Bound 2FA OTP + Progressive Bans**:

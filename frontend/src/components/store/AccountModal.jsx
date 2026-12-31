@@ -4,7 +4,7 @@ import AppIcon from '../common/AppIcon'
 import TramaDialog from '../common/TramaDialog'
 
 export default function AccountModal() {
-  const { scene, closeScene, switchView } = useStore()
+  const { scene, closeScene, openSupport } = useStore()
 
   if (scene !== 'account') return null
 
@@ -12,15 +12,24 @@ export default function AccountModal() {
     <TramaDialog title="Your account" close={closeScene}>
       <div className="space-y-4 p-6">
         <p className="text-sm leading-6 text-muted">
-          You’re shopping as a guest. You can place a demo order without an account.
+          You’re shopping as a guest — no account is required to browse or place an order at TRAMA.
         </p>
-        <button
-          type="button"
-          className={UI_CLASSES.outline}
-          onClick={() => switchView(true)}
-        >
-          Open studio admin <AppIcon name="diagonal" size={16} />
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={UI_CLASSES.primary} onClick={closeScene}>
+            Continue shopping
+          </button>
+          <a
+            href="/support"
+            onClick={(event) => {
+              event.preventDefault()
+              openSupport()
+            }}
+            className={UI_CLASSES.outline}
+          >
+            <AppIcon name="support" size={16} />
+            Client support
+          </a>
+        </div>
       </div>
     </TramaDialog>
   )

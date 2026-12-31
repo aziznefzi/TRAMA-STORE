@@ -18,10 +18,9 @@ export default function StoreHeader() {
     scrollReviews,
     openSupport,
     goHome,
-    switchView,
   } = useStore()
 
-  const mobileLinks = [...NAV_GROUPS, 'Reviews', 'Support', 'Account', 'Studio admin']
+  const mobileLinks = [...NAV_GROUPS, 'Reviews', 'Support', 'Account']
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-canvas">
@@ -117,9 +116,7 @@ export default function StoreHeader() {
               key={item}
               className="min-h-11 text-sm text-ink hover:text-earth"
               onClick={() => {
-                if (item === 'Studio admin') {
-                  switchView(true)
-                } else if (item === 'Support') {
+                if (item === 'Support') {
                   openSupport()
                 } else if (item === 'Reviews') {
                   scrollReviews()

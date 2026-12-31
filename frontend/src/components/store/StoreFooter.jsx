@@ -4,7 +4,7 @@ import AppIcon from '../common/AppIcon'
 import BrandLogo from '../common/BrandLogo'
 
 export default function StoreFooter() {
-  const { browse, scrollReviews, openSupport, switchView, goHome } = useStore()
+  const { browse, scrollReviews, openSupport, goHome } = useStore()
 
   const handleSupportClick = (event) => {
     event.preventDefault()
@@ -106,17 +106,10 @@ export default function StoreFooter() {
             <a
               href="/support"
               onClick={handleSupportClick}
-              className="inline-flex min-h-11 items-center text-sm text-muted transition hover:text-ink"
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted transition hover:text-ink"
             >
-              Support
+              Client Support <AppIcon name="diagonal" size={14} />
             </a>
-            <button
-              type="button"
-              onClick={() => switchView(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 text-sm text-ink transition hover:text-earth"
-            >
-              Studio admin <AppIcon name="diagonal" size={14} />
-            </button>
           </div>
         </div>
       </div>
