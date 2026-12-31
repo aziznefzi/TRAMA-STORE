@@ -1,15 +1,22 @@
 import { StoreProvider, useStore } from './context/StoreContext'
 import { ThemeProvider, useThemeMode } from './context/ThemeContext'
 import AdminDashboardPage from './pages/AdminDashboardPage'
+import NotFoundPage from './pages/NotFoundPage'
 import StorefrontPage from './pages/StorefrontPage'
+import SupportPage from './pages/SupportPage'
 
 function TramaShell() {
   const { mode } = useThemeMode()
-  const { admin } = useStore()
+  const { route } = useStore()
+
+  let Page = StorefrontPage
+  if (route === 'admin') Page = AdminDashboardPage
+  else if (route === 'support') Page = SupportPage
+  else if (route === 'not-found') Page = NotFoundPage
 
   return (
     <div data-theme={mode} className="min-h-screen bg-canvas font-sans text-ink">
-      {admin ? <AdminDashboardPage /> : <StorefrontPage />}
+      <Page />
     </div>
   )
 }

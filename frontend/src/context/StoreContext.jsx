@@ -9,8 +9,30 @@ import { storeApi } from '../services/storeApi'
 
 const StoreContext = createContext(null)
 
+function resolveRoute(pathname = window.location.pathname, hash = window.location.hash) {
+  const normalizedPath =
+    pathname && pathname.length > 1 ? pathname.replace(/\/+$/, '').toLowerCase() : '/'
+  const normalizedHash = (hash || '').toLowerCase()
+
+  if (normalizedPath === '/studio' || (normalizedPath === '/' && normalizedHash === '#studio')) {
+    return 'admin'
+  }
+  if (normalizedPath === '/support' || (normalizedPath === '/' && normalizedHash === '#support')) {
+    return 'support'
+  }
+  if (normalizedPath === '/' || normalizedPath === '/index.html') {
+    if (normalizedHash === '#404') return 'not-found'
+    return 'store'
+  }
+  return 'not-found'
+}
+
 export function StoreProvider({ children }) {
-  const [admin, setAdmin] = useState(() => window.location.hash === '#studio')
+  const [route, setRoute] = useState(() => resolveRoute())
+  const [currentPath, setCurrentPath] = useState(
+    () => window.location.pathname + window.location.search,
+  )
+  const admin = route === 'admin'
   const [section, setSection] = useState('Overview')
   const [collapsed, setCollapsed] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
@@ -171,12 +193,18 @@ export function StoreProvider({ children }) {
   }, [refreshProducts, refreshFeaturedReviews])
 
   useEffect(() => {
-    const onHash = () => {
-      setAdmin(window.location.hash === '#studio')
+    const syncLocation = () => {
+      setRoute(resolveRoute())
+      setCurrentPath(window.location.pathname + window.location.search)
+      setNavOpen(false)
       window.scrollTo(0, 0)
     }
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('popstate', syncLocation)
+    window.addEventListener('hashchange', syncLocation)
+    return () => {
+      window.removeEventListener('popstate', syncLocation)
+      window.removeEventListener('hashchange', syncLocation)
+    }
   }, [])
 
   const closeScene = useCallback(() => {
@@ -184,17 +212,39 @@ export function StoreProvider({ children }) {
     setCheckoutError('')
   }, [])
 
-  const switchView = useCallback((nextAdmin) => {
+  const navigateTo = useCallback((targetPath) => {
+    const nextUrl = targetPath || '/'
     setScene('')
-    setAdmin(nextAdmin)
     setNavOpen(false)
-    if (nextAdmin) {
-      window.location.hash = 'studio'
-    } else if (window.location.hash) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    if (window.location.pathname + window.location.search + window.location.hash !== nextUrl) {
+      window.history.pushState(null, '', nextUrl)
     }
+    setRoute(resolveRoute())
+    setCurrentPath(window.location.pathname + window.location.search)
     window.scrollTo(0, 0)
   }, [])
+
+  const openSupport = useCallback(() => {
+    navigateTo('/support')
+  }, [navigateTo])
+
+  const switchView = useCallback(
+    (nextAdmin) => {
+      setScene('')
+      setNavOpen(false)
+      if (nextAdmin) {
+        if (window.location.pathname !== '/' || window.location.hash !== '#studio') {
+          window.history.pushState(null, '', '/#studio')
+        }
+      } else {
+        window.history.pushState(null, '', '/')
+      }
+      setRoute(resolveRoute())
+      setCurrentPath(window.location.pathname + window.location.search)
+      window.scrollTo(0, 0)
+    },
+    [],
+  )
 
   const findProductById = useCallback(
     (id) => products.find((p) => p.id === id || p.slug === id) || null,
@@ -243,16 +293,23 @@ export function StoreProvider({ children }) {
 
   const scrollCatalog = useCallback(() => {
     requestAnimationFrame(() => {
-      document.getElementById('catalog')?.scrollIntoView({ block: 'start' })
+      requestAnimationFrame(() => {
+        document.getElementById('catalog')?.scrollIntoView({ block: 'start' })
+      })
     })
   }, [])
 
   const scrollReviews = useCallback(() => {
     setNavOpen(false)
+    if (route !== 'store') {
+      navigateTo('/')
+    }
     requestAnimationFrame(() => {
-      document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      requestAnimationFrame(() => {
+        document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
     })
-  }, [])
+  }, [route, navigateTo])
 
   const browse = useCallback(
     (nextGroup = 'All pieces') => {
@@ -263,17 +320,24 @@ export function StoreProvider({ children }) {
       setFilterSize('')
       setPrice('')
       setNavOpen(false)
+      if (route !== 'store') {
+        navigateTo('/')
+      }
       scrollCatalog()
     },
-    [scrollCatalog],
+    [route, navigateTo, scrollCatalog],
   )
 
   const goHome = useCallback(() => {
     setGroup('All pieces')
     setQuery('')
     setNavOpen(false)
+    if (route !== 'store') {
+      navigateTo('/')
+      return
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+  }, [route, navigateTo])
 
   const availableColors = useMemo(() => {
     const map = new Map()
@@ -615,6 +679,10 @@ export function StoreProvider({ children }) {
   }, [analytics, revenue, periodOrders.length, period, activeOrders.length, lowStockVariants.length])
 
   const value = {
+    route,
+    currentPath,
+    navigateTo,
+    openSupport,
     admin,
     switchView,
     section,

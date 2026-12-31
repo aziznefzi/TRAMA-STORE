@@ -17,6 +17,22 @@ export const COLOR_HEX = {
 
 export const NAV_GROUPS = ['New Arrivals', 'Men', 'Women', 'Collections']
 
+export const TRAMA_CONTACT = {
+  email: 'admindashbord.trama@gmail.com',
+  phoneDisplay: '+216 71 842 395',
+  phoneHref: 'tel:+21671842395',
+  hours: 'Mon – Sat, 09:00 – 19:00 CET',
+  location: 'Tunis · Paris Atelier',
+}
+
+export const SUPPORT_TOPICS = [
+  ['Order & Delivery', 'Order & Delivery'],
+  ['Sizing & Tailoring', 'Sizing & Tailoring'],
+  ['Returns & Exchanges', 'Returns & Exchanges'],
+  ['Garment Care', 'Garment Care'],
+  ['General Inquiry', 'General Inquiry'],
+]
+
 export const PRODUCT_TYPES = ['Tailoring', 'Knitwear', 'Dresses', 'Outerwear', 'Accessories']
 
 export const PRODUCT_CATEGORIES = ['Women', 'Men', 'Unisex']

@@ -3,6 +3,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://trama-store.onrender.com/api/:path*"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
     }
   ],
   "headers": [

@@ -43,9 +43,10 @@
 - `StatusBadge.jsx` — Desaturated semantic status pills (`Delivered`, `Shipped`, `Pending`, `Cancelled`, `Low Stock`, `Out of Stock`).
 - `TableHead.jsx` — Standard uppercase-free muted table header row (`bg-canvas text-muted`).
 
-### Storefront (`frontend/src/pages/StorefrontPage.jsx` + `src/components/store/`)
-- `AnnouncementBar.jsx`, `StoreHeader.jsx`, `HeroSection.jsx`, `CatalogSection.jsx`, `ProductCard.jsx`, `StoreFooter.jsx`
-- Interactive Modals/Drawers: `QuickViewModal.jsx`, `CartDrawer.jsx`, `CheckoutModal.jsx`, `OrderConfirmationModal.jsx`, `SearchModal.jsx`, `AccountModal.jsx`
+### Storefront (`frontend/src/pages/StorefrontPage.jsx` + `SupportPage.jsx` + `NotFoundPage.jsx` + `src/components/store/`)
+- `StorefrontShell.jsx`, `AnnouncementBar.jsx`, `StoreHeader.jsx`, `HeroSection.jsx`, `CatalogSection.jsx`, `ProductCard.jsx`, `ReviewsSection.jsx`, `StoreFooter.jsx`
+- Dedicated Pages: `SupportPage.jsx` (`/support`, client care channels + inquiry composer for `admindashbord.trama@gmail.com`), `NotFoundPage.jsx` (editorial `404` page for all unlisted routes)
+- Interactive Modals/Drawers: `QuickViewModal.jsx`, `CartDrawer.jsx`, `CheckoutModal.jsx`, `OrderConfirmationModal.jsx`, `SearchModal.jsx`, `AccountModal.jsx`, `ReviewModal.jsx`
 
 ### Studio Admin (`frontend/src/pages/AdminDashboardPage.jsx` + `src/components/admin/`)
 - `AdminLoginGate.jsx` — Quiet-luxury Admin-Only 2FA Sign-In gate (Step 1: `.env` credentials + hidden honeypot + Layer 1 SVG/Turnstile Captcha + progressive ban countdown; Step 2: 6-digit Resend Email OTP verification).
@@ -107,6 +108,11 @@
   - Added reusable `components/common/EmptyState.jsx` with a built-in **Refresh** button across Storefront Catalog, Admin Products, Orders, Customers, Coupons, and Audit Log.
   - Upgraded `ProductEditorModal.jsx` to support up to 30 color-linked images per product (preset or custom color name + hex swatch, multi-file device upload OR HTTPS URL, cover promotion, and per-photo removal).
   - Upgraded `ProductCard.jsx`, `QuickViewModal.jsx`, `CartDrawer.jsx`, `CheckoutModal.jsx`, and `ProductsVariantsGrid.jsx` so clicking any color swatch immediately switches the displayed photograph (with thumbnail angle switching inside `QuickViewModal`).
+- **2026-12-31 — Storefront Footer Upgrade, Client Support Page (`/support`) & Editorial 404 Page:**
+  - Centralized `TRAMA_CONTACT` (`admindashbord.trama@gmail.com`, `+216 71 842 395`) and `SUPPORT_TOPICS` in `src/data/catalog.js`, and added `mail`, `phone`, `support`, and `copy` icons to `AppIcon.jsx`.
+  - Upgraded `StoreContext.jsx` and `App.jsx` with History API + hash routing (`store`, `support`, `admin`, `not-found`) and added SPA catch-all rewrite in `frontend/vercel.json`.
+  - Upgraded `StoreFooter.jsx` into a 3-column architectural `bg-paper` footer featuring `admindashbord.trama@gmail.com`, `+216 71 842 395`, the `/support` Contact Support Team link, collection navigation, and Studio Admin entry.
+  - Added shared `components/store/StorefrontShell.jsx`, `pages/SupportPage.jsx` (direct contact ledger with copy action + inquiry composer generating a pre-filled `mailto:` / copyable message), and `pages/NotFoundPage.jsx` (monumental `Cormorant Garamond` `404` layout with requested path readout and Return to Collection / Contact Support actions).
 - **2026-12-30 — Customer Reviews Showcase & Admin 3-Slot Curation Workspace:**
   - Added `components/store/ReviewsSection.jsx` (`Worn & Considered`, displays up to 3 Admin-curated featured reviews + `Write a review` CTA + zero-demo empty state) and `components/store/ReviewModal.jsx` (1–5 star rating, name, optional city/garment selector using `FilterSelect` with `disablePortal`, comment, hidden `website` honeypot & dwell-time telemetry).
   - Added `Reviews` scroll anchor in `StoreHeader.jsx` (desktop + mobile) and mounted `ReviewsSection` + `ReviewModal` in `StorefrontPage.jsx`.

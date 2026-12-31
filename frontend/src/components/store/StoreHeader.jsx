@@ -6,6 +6,7 @@ import ThemeToggle from '../common/ThemeToggle'
 
 export default function StoreHeader() {
   const {
+    route,
     group,
     query,
     cartCount,
@@ -15,11 +16,12 @@ export default function StoreHeader() {
     setScene,
     browse,
     scrollReviews,
+    openSupport,
     goHome,
     switchView,
   } = useStore()
 
-  const mobileLinks = [...NAV_GROUPS, 'Reviews', 'Account', 'Studio admin']
+  const mobileLinks = [...NAV_GROUPS, 'Reviews', 'Support', 'Account', 'Studio admin']
 
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-canvas">
@@ -51,7 +53,7 @@ export default function StoreHeader() {
               key={item}
               onClick={() => browse(item)}
               className={`min-h-11 text-sm transition ${
-                group === item ? 'text-earth' : 'text-ink'
+                route === 'store' && group === item ? 'text-earth' : 'text-ink'
               } hover:text-earth`}
             >
               {item}
@@ -117,6 +119,8 @@ export default function StoreHeader() {
               onClick={() => {
                 if (item === 'Studio admin') {
                   switchView(true)
+                } else if (item === 'Support') {
+                  openSupport()
                 } else if (item === 'Reviews') {
                   scrollReviews()
                 } else if (item === 'Account') {
